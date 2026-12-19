@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es-UY" data-luz="dia">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f0e3">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Playas de Montevideo y Canelones: si se puede bañar, la luz de la rambla y el clima, hora por hora.">
+<title>Playas del río</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a0a47f'/%3E%3Cpath d='M3 22c4-3 6 3 10 0s6 3 10 0 5 1 6 0v10H3z' fill='%23f1c40f'/%3E%3Ccircle cx='22' cy='10' r='4' fill='%23ff9a2e'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fuentes/bricolage-grotesque-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="mapa" role="region" aria-label="Mapa de la costa, de Punta Espinillo a Villa Argentina"></div>
+  <div id="mapa-falla" class="mapa-falla" hidden>
+    <p id="mapa-falla-texto"></p>
+  </div>
+  <ul id="leyenda" class="leyenda" aria-label="Cantidad de gente estimada"></ul>
+  <button id="encuadrar" class="flotante" type="button" aria-label="Ver toda la costa"></button>
+  <div id="elegir" class="elegir" hidden role="status">
+    <span>Tocá el mapa donde estás</span>
+    <button id="elegir-cancelar" type="button">Cancelar</button>
+  </div>
+
+  <aside id="hoja" class="hoja" aria-label="Playas" data-estado="asomada">
+    <div id="cabeza" class="cabeza">
+      <button id="asa" class="asa" type="button" aria-expanded="false" aria-controls="scroll"><span class="asa-barra" aria-hidden="true"></span></button>
+      <p id="aviso" class="aviso-sup" hidden role="status"></p>
+
+      <div id="cab-lista" class="cab-lista" data-agarre>
+        <h1 id="frase" class="frase">Buscando el estado de las playas…</h1>
+        <p id="subfrase" class="subfrase"></p>
+      </div>
+      <div id="cab-ficha" class="cab-ficha" data-agarre hidden>
+        <button id="ficha-volver" class="redondo" type="button" aria-label="Volver a la lista"></button>
+        <div class="cab-ficha-texto">
+          <h2 id="ficha-nombre" class="ficha-nombre" tabindex="-1"></h2>
+          <p id="ficha-resumen" class="ficha-resumen"></p>
+        </div>
+      </div>
+
+      <div class="hora">
+        <div class="hora-lectura">
+          <label for="hora" class="hora-rotulo">Hora</label>
+          <output id="hora-texto" class="hora-texto" for="hora">Ahora</output>
+          <span id="hora-fase" class="hora-fase"></span>
+          <button id="hora-ahora" class="hora-ahora" type="button" hidden>Ahora</button>
+        </div>
+        <input id="hora" class="cielo" type="range" min="0" max="1440" step="10" value="0" aria-label="Hora a mirar, desde ahora hasta dentro de 24 horas">
+      </div>
+
+      <p id="clima-fila" class="clima-fila" aria-live="off"></p>
+    </div>
+
+    <div id="scroll" class="scroll">
+      <div id="relleno" class="relleno">
+        <section id="panel-lista" aria-label="Lista de playas">
+          <div class="controles">
+            <div class="filtros" role="group" aria-label="Filtros">
+              <button type="button" class="chip" data-filtro="poca" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Poca gente</button>
+              <button type="button" class="chip" data-filtro="apta" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Apta</button>
+              <button type="button" class="chip" data-filtro="luz" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Con luz</button>
+            </div>
+            <div class="orden-fila">
+              <p id="contador" class="contador">…</p>
+              <div class="orden" role="group" aria-label="Orden de la lista">
+                <button type="button" data-orden="gente" aria-pressed="true">Menos gente</button>
+                <button type="button" data-orden="cerca" aria-pressed="false">Más cerca</button>
+                <button type="button" data-orden="costa" aria-pressed="false">Por costa</button>
+              </div>
+            </div>
+            <div id="ubic" class="ubic" hidden>
+              <p id="ubic-texto"></p>
+              <button id="ubic-mapa" type="button" class="boton chico">Tocá el mapa donde estás</button>
+            </div>
+          </div>
+          <div id="nota-hora" class="nota-hora" hidden>La gente es una estimación para esa hora. Las banderas y el baño son de ahora.</div>
+          <div id="falla" class="falla" hidden>
+            <p class="falla-t">No pudimos traer el estado de las playas.</p>
+            <p class="falla-d">Revisá la conexión y probá de nuevo.</p>
+            <button id="reintentar" type="button" class="boton">Probar de nuevo</button>
+          </div>
+          <div id="vacio" class="vacio" hidden>
+            <p class="vacio-t">Ninguna playa cumple con eso.</p>
+            <p class="vacio-d">Probá sacar algún filtro para ver más.</p>
+            <button id="sacar-filtros" type="button" class="boton">Sacar filtros</button>
+          </div>
+          <ul id="esqueleto" class="playas esqueleto" aria-hidden="true"></ul>
+          <ul id="playas" class="playas" hidden></ul>
+          <footer id="pie" class="pie"></footer>
+        </section>
+        <section id="panel-ficha" class="panel-ficha" aria-label="Ficha de la playa" hidden></section>
+      </div>
+    </div>
+    <p id="anuncio" class="solo-lectores" role="status" aria-live="polite"></p>
+  </aside>
+  <noscript><p class="sin-js">Esta página necesita JavaScript para mostrar el mapa y las playas.</p></noscript>
+</body>
+</html>
