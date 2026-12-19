@@ -4,7 +4,7 @@
 // division entera y dia de la semana (lunes = 0).
 
 const H = 3600000, DIA = 86400000, UY = -3 * H;
-const LIMITE_ENTEROCOCOS = 500, LIMITE_MEDIA_5 = 200, DIAS_MUESTRA_VALIDA = 7, HORAS_CLIMA = 30;
+const LIMITE_ENTEROCOCOS = 500, LIMITE_MEDIA_5 = 200, DIAS_MUESTRA_VALIDA = 7, DIAS_ADELANTE = 6;
 const COLOR = { green: 'verde', yellow: 'amarilla', red: 'roja', black: 'negra' };
 const GRAVEDAD = { verde: 1, amarilla: 2, roja: 3, negra: 4 };
 const CAUSAS = { lluvias: 'Llovió: conviene esperar 24 h' };
@@ -183,8 +183,8 @@ export function sol(ahora, lat = POCITOS[0], lon = POCITOS[1]) {
 // ------------------------------------------------------------------ gente
 const NIVELES = [[0.05, 1], [0.18, 2], [0.42, 3]];
 const CURVA = [.02, .01, .01, .01, .01, .02, .04, .07, .12, .20, .32, .45, .55, .65, .78, .91, 1, .95, .80, .57, .31, .14, .07, .04];
-const MES = { 12: .82, 1: 1, 2: .65, 3: .35, 11: .6 };
-const HABIL = { 1: .46, 2: .58, 3: .25, 12: .46 };
+const MES = { 12: .80, 1: 1, 2: .68, 3: .26, 11: .6 };
+const HABIL = .49, SABADO = .89, DOMINGO = 1.11, FERIADO = 1.0;
 const FERIADOS_FIJOS = new Set(['1-1', '1-6', '5-1', '7-18', '8-25', '12-25']);
 const RANGO = { 1: [0, .05], 2: [.05, .18], 3: [.18, .42], 4: [.42, 1] };
 const MINUTOS_REPORTE = 90, DEMANDA_MINIMA = .08, PESO_PREVIO = 2;
@@ -199,11 +199,12 @@ function pascua(a) {
   return dias(a, piso(n / 31), n % 31 + 1);
 }
 
-/** Fin de semana y feriado 1; entre semana menos, salvo carnaval y turismo. `f` en dias desde 1970. */
+/** Cuanto va la gente ese dia de la semana (ver gente.py). `f` en dias desde 1970. */
 export function factorDia(f) {
-  const { y, m, d } = ymd(f), p = pascua(y);
-  if (mod(f + 3, 7) >= 5 || FERIADOS_FIJOS.has(m + '-' + d) || f === p - 48 || f === p - 47 || (p - 6 <= f && f <= p)) return 1.0;
-  return HABIL[m] ?? .4;
+  const { y, m, d } = ymd(f), sem = mod(f + 3, 7);
+  if (sem >= 5) return sem === 5 ? SABADO : DOMINGO;
+  if (FERIADOS_FIJOS.has(m + '-' + d) || f === pascua(y) - 2) return FERIADO;
+  return HABIL;
 }
 
 /** 0.03 a 1, o null si falta la temperatura. */
@@ -220,7 +221,7 @@ export function factorClima(h) {
   return Math.max(.03, calor * sol * viento * llovido * (1 - .5 * llueve));
 }
 
-/** Cuanta gente va a la playa en esa hora (objeto de clima con `t`), de 0 a 1; null si falta la temperatura. */
+/** Cuanta gente va a la playa en esa hora (objeto de clima con `t`), de 0 a 1,11; null si falta la temperatura. */
 export function demanda(hora, arenaConLuz = false) {
   const ms = aDt(hora.t), hh = horaLocal(ms), dl = diaLocal(ms);
   const c = factorClima(hora);
@@ -356,7 +357,7 @@ const casillasOut = (casillas, ahora) => casillas.map((c) => ({
   vigente: banderaVigente(c, ahora) !== null,
 }));
 
-/** Bloque de clima de una zona: ahora, lluvia de 24 h y las proximas 30 horas. `ahora` en ms. */
+/** Bloque de clima de una zona: ahora, lluvia de 24 h y las horas desde ahora hasta el final del ultimo dia. `ahora` en ms. */
 export function climaZona(z, ahora) {
   const horas = z.horas || [];
   let acum = 0.0, hay = false;
@@ -364,7 +365,7 @@ export function climaZona(z, ahora) {
     const t = aDt(h.t);
     if (ahora - 24 * H < t && t <= ahora && h.lluvia_mm != null) { acum += h.lluvia_mm; hay = true; }
   }
-  const inicio = ahora - mod(ahora, H);
+  const inicio = ahora - mod(ahora, H), fin = (diaLocal(ahora) + DIAS_ADELANTE + 1) * DIA - UY;
   let dia = null, llovido = 0.0;                 // lluvia_dia_mm: lo llovido desde las 6 hasta esa hora inclusive
   const conDia = horas.map((h) => {
     const t = aDt(h.t), d = diaLocal(t);
@@ -373,7 +374,7 @@ export function climaZona(z, ahora) {
     return { ...h, lluvia_dia_mm: redondear(llovido, 2) };
   });
   return { ahora: z.actual ?? null, lluvia_24h_mm: hay ? redondear(acum, 1) : null,
-    horas: conDia.filter((h) => aDt(h.t) >= inicio).slice(0, HORAS_CLIMA) };
+    horas: conDia.filter((h) => { const t = aDt(h.t); return t >= inicio && t < fin; }) };
 }
 
 /** Estado completo, igual al de GET /api/estado. `ahora` es un Date (o ms). */
@@ -423,5 +424,5 @@ export function estimacionOriginal(playa, clima, ahora) {
     dem = demanda(horas[0], playa.luz.arena === 'si');
     if (dem !== null) indice = Math.min(1.0, dem * playa.afluencia.relativa);
   }
-  return { indice, demanda: dem };
+  return { indice, demanda: dem === null ? null : Math.min(1.0, dem) };   // la base de marcas acepta de 0 a 1
 }

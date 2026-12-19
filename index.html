@@ -44,13 +44,15 @@
       </div>
 
       <div class="hora">
+        <div id="dias" class="dias" role="group" aria-label="Día a mirar" hidden></div>
         <div class="hora-lectura">
           <label for="hora" class="hora-rotulo">Hora</label>
           <output id="hora-texto" class="hora-texto" for="hora">Ahora</output>
           <span id="hora-fase" class="hora-fase"></span>
           <button id="hora-ahora" class="hora-ahora" type="button" hidden>Ahora</button>
         </div>
-        <input id="hora" class="cielo" type="range" min="0" max="1440" step="10" value="0" aria-label="Hora a mirar, desde ahora hasta dentro de 24 horas">
+        <input id="hora" class="cielo" type="range" min="0" max="143" step="1" value="0" aria-label="Hora a mirar, de ahora a las 23:50">
+        <p id="aviso-dia" class="aviso-dia" hidden></p>
       </div>
 
       <p id="clima-fila" class="clima-fila" aria-live="off"></p>

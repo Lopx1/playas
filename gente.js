@@ -1,14 +1,16 @@
 // Cuánta gente hay en una playa a una hora. Dato oficial si existe (solo vale para ahora); si no, la estimación del servidor.
 import { CONFIG } from './config.js';
 import { hayCodigo, mandarMarca } from './directo/marcas.js';
+import { indiceHoras, cercana } from './util.js';
 
 export const GENTE_TEXTO = ['Gente sin dato', 'Casi vacía', 'Poca gente', 'Bastante gente', 'Mucha gente'];
 
 /** { nivel: 0..4, indice, oficial, confianza } para la fecha pedida. */
 export function genteA(p, fecha, ahora = false) {
   const est = p.gente?.estimada;
-  let m = null, md = 5400000; // más lejos que una hora y media no vale
-  for (const x of est?.horas || []) { const d = Math.abs(new Date(x.t) - fecha); if (d < md) { md = d; m = x; } }
+  const ix = indiceHoras(est?.horas); // más lejos que una hora y media no vale
+  const k = cercana(ix, +fecha, 5400000);
+  const m = k >= 0 ? ix.it[k] : null;
   const rep = ahora ? p.gente?.reporte || null : null; // lo que vio alguien hace un rato le gana a la estimación
   return { reporte: rep, nivel: rep ? rep.nivel : m ? m.nivel : 0, indice: m ? m.indice : null, confianza: est?.confianza || null, oficial: ahora ? p.gente?.oficial || null : null };
 }
@@ -45,9 +47,12 @@ export async function reportar(playa, nivel) {
 /** Próxima hora con más gente en la costa: cuando importa elegir bien. */
 export function horaPico(playas, desde, hasta) {
   const suma = new Map();
-  for (const p of playas) for (const x of p.gente?.estimada?.horas || []) {
-    const t = +new Date(x.t);
-    if (t >= desde && t <= hasta) suma.set(t, (suma.get(t) || 0) + x.indice);
+  for (const p of playas) {
+    const ix = indiceHoras(p.gente?.estimada?.horas);
+    for (let i = 0; i < ix.ms.length; i++) {
+      const t = ix.ms[i];
+      if (t >= desde && t <= hasta) suma.set(t, (suma.get(t) || 0) + ix.it[i].indice);
+    }
   }
   let mejor = null;
   for (const [t, v] of suma) if (!mejor || v > mejor.v) mejor = { t, v };

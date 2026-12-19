@@ -1,10 +1,11 @@
 // Ficha de playa: todo se arma con nodos de texto (nada de innerHTML con datos de la API).
 import { genteA, GENTE_TEXTO, sePuedeMarcar } from './gente.js';
-import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, vaciar, claveDia } from './util.js';
+import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, numeroDia, diaEnCriollo, indiceHoras } from './util.js';
 import { icono, marcaNivel, bandera, lampara, BANDERA_TEXTO } from './iconos.js';
 import { climaA, horasDe, ZONAS } from './datos.js';
 import { alturaSol, cuboUI, FASE_TEXTO, fase } from './sol.js';
 import { LUZ_TEXTO } from './lista.js';
+import { banioA } from './dia.js';
 
 const LIMITE_ENTERO = 500, LIMITE_MEDIA = 200;
 
@@ -32,20 +33,34 @@ function seccion(titulo, nota, ...hijos) {
     ...hijos);
 }
 
-export function cabezaFicha(p) {
-  return { nombre: p.nombre, resumen: p.banio.titulo, nivel: p.banio.nivel };
+/** Lo que dice la cabecera de la ficha: el baño hoy; de otro día, la gente a esa hora (salvo la inhabilitada, que lo está siempre). */
+export function resumenFicha(p, { otroDia, fecha }) {
+  if (otroDia && !p.inhabilitada) {
+    const n = genteA(p, fecha, false).nivel;
+    return { nivel: 'g' + n, marca: 'g' + n, texto: GENTE_TEXTO[n] };
+  }
+  const b = banioA(p, otroDia);
+  return { nivel: b.nivel, marca: b.nivel, texto: b.titulo };
+}
+
+/** Las horas de una lista que caen en el día elegido; hoy, desde la hora actual (la de hace menos de una hora incluida). */
+function horasDelDia(lista, ctx) {
+  const ix = indiceHoras(lista), dia = numeroDia(+ctx.fecha), desde = ctx.otroDia ? -Infinity : Date.now() - 3600000;
+  const out = [];
+  for (let i = 0; i < ix.ms.length && out.length < 24; i++) if (ix.ms[i] > desde && numeroDia(ix.ms[i]) === dia) out.push({ x: ix.it[i], ms: ix.ms[i] });
+  return out;
 }
 
 function bloqueGente(p, ctx) {
   const g = genteA(p, ctx.fecha, ctx.ahora), est = p.gente?.estimada;
   if (!g.nivel && !g.oficial) return h('p', { clase: 'gente gente-sin' }, 'Cantidad de gente: sin dato');
-  const horas = (est?.horas || []).filter((x) => new Date(x.t) > Date.now() - 3600000).slice(0, 25);
-  let cercana = 0, md = Infinity;
-  horas.forEach((x, i) => { const d = Math.abs(new Date(x.t) - ctx.fecha); if (d < md) { md = d; cercana = i; } });
-  const barras = horas.map((x, i) => {
-    const t = new Date(x.t), hh = hhmm(t).slice(0, 2);
-    const b = h('button', { type: 'button', clase: 'gb' + (i === cercana ? ' es-sel' : ''), dataset: { gente: x.nivel }, estilo: { '--a': `${Math.max(5, Math.sqrt(x.indice) * 100).toFixed(0)}%` },
-      'aria-label': `${etiquetaDia(t)} ${hhmm(t)}: ${GENTE_TEXTO[x.nivel].toLowerCase()}`, 'aria-pressed': String(i === cercana) },
+  const horas = horasDelDia(est?.horas, ctx);
+  let elegida = 0, md = Infinity;
+  horas.forEach((x, i) => { const d = Math.abs(x.ms - ctx.fecha); if (d < md) { md = d; elegida = i; } });
+  const barras = horas.map(({ x, ms }, i) => {
+    const t = new Date(ms), hh = hhmm(t).slice(0, 2);
+    const b = h('button', { type: 'button', clase: 'gb' + (i === elegida ? ' es-sel' : ''), dataset: { gente: x.nivel }, estilo: { '--a': `${Math.max(5, Math.sqrt(x.indice) * 100).toFixed(0)}%` },
+      'aria-label': `${etiquetaDia(t)} ${hhmm(t)}: ${GENTE_TEXTO[x.nivel].toLowerCase()}`, 'aria-pressed': String(i === elegida) },
       h('span', { clase: 'gb-barra' }), h('span', { clase: 'gb-h' }, Number(hh) % 4 === 0 ? hh : ''));
     b.addEventListener('click', () => ctx.irAHora(t));
     return b;
@@ -66,7 +81,7 @@ function bloqueGente(p, ctx) {
 
 /** "¿Estás ahí?": lo que marca la gente corrige la estimación. */
 function bloqueReporte(p, ctx) {
-  if (!sePuedeMarcar()) return null;
+  if (ctx.otroDia || !sePuedeMarcar()) return null; // lo que se ve en la playa es de ahora
   const mio = ctx.miReporte;
   const botones = [1, 2, 3, 4].map((n) => {
     const b = h('button', { type: 'button', clase: `rep-b rep-b${n}`, dataset: { gente: n }, 'aria-pressed': String((mio?.nivel ?? mio?.quiso) === n) },
@@ -102,6 +117,12 @@ function formCodigo(p, ctx, mio) {
 }
 
 function hero(p, ctx) {
+  if (ctx.otroDia && !p.inhabilitada) {
+    return h('section', { clase: 'hero hero-otro', 'aria-label': 'Estado para bañarse' },
+      h('div', { clase: 'hero-texto' },
+        h('h3', { clase: 'hero-titulo' }, 'Bañarse: se sabe ese día'),
+        h('p', { clase: 'hero-motivo' }, `Los guardavidas ponen la bandera en el día. Lo de hoy no sirve para ${diaEnCriollo(ctx.fecha)}.`)));
+  }
   const futuro = !ctx.ahora;
   return h('section', { clase: 'hero', dataset: { nivel: p.banio.nivel }, 'aria-label': 'Estado para bañarse' },
     marcaNivel(p.banio.nivel, { tam: 44, clase: 'hero-marca' }),
@@ -157,15 +178,16 @@ function banderas(p, ctx) {
 }
 
 function tiraClima(p, ctx) {
-  const horas = horasDe(ctx.estado, p.zona).filter((x) => x.t.getTime() > Date.now() - 3600000).slice(0, 26);
+  const dia = numeroDia(+ctx.fecha), desde = ctx.otroDia ? -Infinity : Date.now() - 3600000;
+  const horas = horasDe(ctx.estado, p.zona).filter((x) => +x.t > desde && numeroDia(+x.t) === dia).slice(0, 24);
   if (!horas.length) return seccion('Clima por hora', null, h('p', { clase: 'sec-vacio' }, 'Sin pronóstico para esta zona.'));
-  let cercana = 0, md = Infinity;
-  horas.forEach((x, i) => { const d = Math.abs(x.t - ctx.fecha); if (d < md) { md = d; cercana = i; } });
+  let elegida = 0, md = Infinity;
+  horas.forEach((x, i) => { const d = Math.abs(x.t - ctx.fecha); if (d < md) { md = d; elegida = i; } });
   const cols = horas.map((x, i) => {
     const alt = alturaSol(x.t);
     const lluvia = Number(x.lluvia_prob);
-    const b = h('button', { type: 'button', clase: 'hcol' + (i === cercana ? ' es-sel' : ''), dataset: { luz: cuboUI(alt), t: x.t.toISOString() },
-      'aria-label': `${etiquetaDia(x.t)} ${hhmm(x.t)}: ${n0(x.temp)} grados${lluvia >= 10 ? `, ${n0(lluvia)} % de lluvia` : ''}`, 'aria-pressed': String(i === cercana) },
+    const b = h('button', { type: 'button', clase: 'hcol' + (i === elegida ? ' es-sel' : ''), dataset: { luz: cuboUI(alt), t: x.t.toISOString() },
+      'aria-label': `${etiquetaDia(x.t)} ${hhmm(x.t)}: ${n0(x.temp)} grados${lluvia >= 10 ? `, ${n0(lluvia)} % de lluvia` : ''}`, 'aria-pressed': String(i === elegida) },
       h('span', { clase: 'hcol-h' }, hhmm(x.t).slice(0, 2) + (hhmm(x.t).slice(0, 2) === '00' ? ' h' : '')),
       iconoClima(x.codigo, alt < -1),
       h('span', { clase: 'hcol-t' }, `${n0(x.temp)}°`),
@@ -196,7 +218,7 @@ function agua(p, ctx) {
     dias != null && dias > 7 ? h('span', { clase: 'agua-vieja' }, ` · tiene ${dias} días: ya no cuenta para decidir`) : null));
   if (Number.isFinite(e)) {
     filas.push(h('p', { clase: 'agua-valor' + (pasa ? ' pasa' : '') },
-      h('strong', null, n0(e)), ' enterococos por 100 ml. ', pasa ? `Pasa el límite de ${LIMITE_ENTERO}: mejor no bañarse.` : `El límite por muestra es ${LIMITE_ENTERO}.`));
+      h('strong', null, n0(e)), ' enterococos por 100 ml. ', pasa ? `Pasa el límite de ${LIMITE_ENTERO}${ctx.otroDia ? '.' : ': mejor no bañarse.'}` : `El límite por muestra es ${LIMITE_ENTERO}.`));
     filas.push(h('div', { clase: 'medidor', role: 'img', 'aria-label': `${n0(e)} de un límite de ${LIMITE_ENTERO}` },
       h('span', { clase: 'medidor-barra' + (pasa ? ' pasa' : ''), estilo: { '--p': `${Math.min(100, (e / max) * 100)}%` } }),
       h('span', { clase: 'medidor-limite', estilo: { '--p': `${(LIMITE_ENTERO / max) * 100}%` } }, h('i', null, `${LIMITE_ENTERO}`))));
@@ -206,7 +228,7 @@ function agua(p, ctx) {
   if (a.cianobacterias) extra.push(`Cianobacterias: ${String(a.cianobacterias).toLowerCase()}`);
   if (Number.isFinite(num(a.temp))) extra.push(`Agua a ${n1(a.temp)}°`);
   if (extra.length) filas.push(h('p', { clase: 'agua-det' }, extra.join(' · ')));
-  return seccion('Agua', null, ...filas);
+  return seccion('Agua', ctx.otroDia ? 'última muestra, no es de ese día' : null, ...filas);
 }
 
 function luz(p, ctx) {
@@ -246,5 +268,5 @@ export function cuerpoFicha(p, ctx) {
     h('div', { clase: 'acciones' },
       h('a', { clase: 'boton primario', href: dest, target: '_blank', rel: 'noopener noreferrer' }, icono('ruta', { tam: 20 }), 'Cómo llegar'),
       h('button', { type: 'button', clase: 'boton', dataset: { accion: 'volver' } }, icono('atras', { tam: 18 }), 'Volver')),
-    banderas(p, ctx), tiraClima(p, ctx), agua(p, ctx), luz(p, ctx), servicios(p));
+    ctx.otroDia ? null : banderas(p, ctx), tiraClima(p, ctx), agua(p, ctx), luz(p, ctx), servicios(p));
 }

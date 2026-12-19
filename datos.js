@@ -1,5 +1,5 @@
 // Pedido de /api/estado, copia local para cuando no hay conexión y consulta del clima por zona.
-import { parseFecha } from './util.js';
+import { parseFecha, indiceHoras, cercana, numeroDia, claveDiaMs } from './util.js';
 import { CONFIG } from './config.js';
 
 const CLAVE = 'playas.ultimo';
@@ -16,7 +16,14 @@ function normalizar(raw) {
     gente: p.gente || null,
   }));
   playas.sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  return { ...raw, playas, fuentes: Array.isArray(raw.fuentes) ? raw.fuentes : [], generadoFecha: parseFecha(raw.generado) };
+  // Índices por hora, una vez por pedido (quedan en una caché aparte: el raw que se guarda no se toca)
+  // y días con datos: gente estimada u horas de clima.
+  const dias = new Set();
+  for (const p of playas) for (const ms of indiceHoras(p.gente?.estimada?.horas).ms) dias.add(numeroDia(ms));
+  for (const z of Object.values(raw.clima_zonas || {})) for (const ms of indiceHoras(z?.horas).ms) dias.add(numeroDia(ms));
+  const est = { ...raw, playas, fuentes: Array.isArray(raw.fuentes) ? raw.fuentes : [], generadoFecha: parseFecha(raw.generado) };
+  Object.defineProperty(est, 'dias', { value: [...dias].sort((a, b) => a - b).map((n) => claveDiaMs(n * 86400000 + 12 * 3600000)), enumerable: false });
+  return est;
 }
 
 async function pedirServidor() {
@@ -84,20 +91,15 @@ export class Datos extends EventTarget {
 export function climaA(estado, zona, fecha) {
   const z = estado?.clima_zonas?.[zona];
   if (!z) return null;
-  const horas = Array.isArray(z.horas) ? z.horas : [];
   const dif = fecha.getTime() - Date.now();
   if (dif < 20 * 60000 && z.ahora) return { ...z.ahora, t: new Date(), actual: true };
-  let mejor = null, md = Infinity;
-  for (const h of horas) {
-    const t = parseFecha(h.t);
-    if (!t) continue;
-    const d = Math.abs(t - fecha);
-    if (d < md) { md = d; mejor = { ...h, t }; }
-  }
-  return mejor && md <= 90 * 60000 ? mejor : null;
+  const ix = indiceHoras(z.horas);
+  const k = cercana(ix, +fecha, 90 * 60000 + 1); // a más de hora y media no vale
+  return k >= 0 ? { ...ix.it[k], t: new Date(ix.ms[k]) } : null;
 }
 
 export function horasDe(estado, zona) {
   const z = estado?.clima_zonas?.[zona];
-  return (z?.horas || []).map((h) => ({ ...h, t: parseFecha(h.t) })).filter((h) => h.t);
+  const ix = indiceHoras(z?.horas);
+  return ix.it.map((h, i) => ({ ...h, t: new Date(ix.ms[i]) }));
 }

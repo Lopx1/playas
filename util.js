@@ -4,6 +4,7 @@ export const TZ = 'America/Montevideo';
 const fHora = new Intl.DateTimeFormat('es-UY', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fDia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const fDiaCorto = new Intl.DateTimeFormat('es-UY', { timeZone: TZ, weekday: 'short', day: 'numeric' });
+const fDiaLargo = new Intl.DateTimeFormat('es-UY', { timeZone: TZ, weekday: 'long', day: 'numeric' });
 const fFechaLarga = new Intl.DateTimeFormat('es-UY', { timeZone: TZ, day: 'numeric', month: 'long' });
 const fNum0 = new Intl.NumberFormat('es-UY', { maximumFractionDigits: 0 });
 const fNum1 = new Intl.NumberFormat('es-UY', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -23,6 +24,54 @@ export function etiquetaDia(d, ref = new Date()) {
   return fDiaCorto.format(d).replace('.', '');
 }
 export const fechaLarga = (d) => fFechaLarga.format(d);
+
+// Uruguay es UTC-3 todo el año: los días se calculan con cuentas, sin pasar por Intl cuadro a cuadro.
+const MENOS3 = 3 * 3600000, DIA_MS = 86400000;
+/** Número de día (días desde 1970, en hora de Montevideo) de un instante en ms. */
+export const numeroDia = (ms) => Math.floor((ms - MENOS3) / DIA_MS);
+/** 'AAAA-MM-DD' en hora de Montevideo de un instante en ms. */
+export const claveDiaMs = (ms) => new Date(numeroDia(ms) * DIA_MS).toISOString().slice(0, 10);
+/** Número de día de una clave 'AAAA-MM-DD'. */
+export const numeroDeClave = (clave) => Math.round(Date.parse(clave + 'T00:00:00Z') / DIA_MS);
+/** Instante de una clave y un minuto del día (0 a 1439), en hora de Montevideo. */
+export const fechaDeClave = (clave, min = 0) => new Date(Date.parse(clave + 'T00:00:00-03:00') + min * 60000);
+/** Minuto del día (0 a 1439) de un instante en ms, en hora de Montevideo. */
+export const minutoDelDia = (ms) => Math.floor(((ms - MENOS3) - numeroDia(ms) * DIA_MS) / 60000);
+/** "mañana" / "el lunes 21" para decir de qué día se habla. */
+export function diaEnCriollo(d, ref = new Date()) {
+  return etiquetaDia(d, ref) === 'Mañana' ? 'mañana' : `el ${fDiaLargo.format(d)}`;
+}
+
+/**
+ * Índice de una lista de horas [{t, ...}] ordenado por instante: { ms: [..], it: [..] }.
+ * Se arma una vez por lista (queda en una caché débil, no se toca la lista) y sirve para
+ * buscar la hora más cercana sin volver a parsear fechas cada vez.
+ */
+const INDICES = new WeakMap();
+export function indiceHoras(lista) {
+  if (!Array.isArray(lista)) return { ms: [], it: [] };
+  let ix = INDICES.get(lista);
+  if (ix) return ix;
+  const pares = [];
+  for (const x of lista) { const ms = Date.parse(x?.t); if (Number.isFinite(ms)) pares.push([ms, x]); }
+  pares.sort((a, b) => a[0] - b[0]);
+  ix = { ms: pares.map((q) => q[0]), it: pares.map((q) => q[1]) };
+  INDICES.set(lista, ix);
+  return ix;
+}
+/** Posición de la hora más cercana a `ms` dentro del índice, o -1 si está a más de `maxMs`. */
+export function cercana(ix, ms, maxMs = 5400000) {
+  const a = ix.ms;
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < ms) lo = m + 1; else hi = m; }
+  let mejor = -1, md = maxMs;
+  for (const i of [lo - 1, lo]) {
+    if (i < 0 || i >= a.length) continue;
+    const d = Math.abs(a[i] - ms);
+    if (d < md) { md = d; mejor = i; }
+  }
+  return mejor;
+}
 
 /** "hace 5 min", "hace 2 h", "ayer a las 09:29" */
 export function hace(d, ref = new Date()) {

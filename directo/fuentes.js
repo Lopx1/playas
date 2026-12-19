@@ -50,7 +50,7 @@ const quote = (s) => encodeURIComponent(s).replace(/[!*'()]/g, (c) => '%' + c.ch
 export function urlClima(zonas) {
   const q = [['latitude', zonas.map((z) => String(z.punto[1])).join(',')],
     ['longitude', zonas.map((z) => String(z.punto[0])).join(',')],
-    ['current', ACTUAL], ['hourly', HORARIO], ['timezone', 'America/Montevideo'], ['past_days', '1'], ['forecast_days', '3']];
+    ['current', ACTUAL], ['hourly', HORARIO], ['timezone', 'America/Montevideo'], ['past_days', '1'], ['forecast_days', '7']];
   return URL_CLIMA + '?' + q.map(([k, v]) => quote(k) + '=' + quote(v)).join('&');
 }
 

@@ -179,7 +179,7 @@ def url_clima(zonas):
     q = {"latitude": ",".join(str(z["punto"][1]) for z in zonas),
          "longitude": ",".join(str(z["punto"][0]) for z in zonas),
          "current": ACTUAL, "hourly": HORARIO, "timezone": "America/Montevideo",
-         "past_days": 1, "forecast_days": 3}
+         "past_days": 1, "forecast_days": 7}
     return URL_CLIMA + "?" + urlencode(q, safe=",")
 
 

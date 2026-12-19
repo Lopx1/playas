@@ -158,9 +158,25 @@ p, li { text-wrap: pretty; }
 .ficha-resumen[data-nivel="precaucion"] { color: var(--t-prec); }
 .ficha-resumen[data-nivel="no"] { color: var(--t-no); }
 .ficha-resumen[data-nivel="sin_dato"] { color: var(--t-sd); }
+.ficha-resumen[data-nivel="g0"] { color: var(--t-sd); }
+.ficha-resumen[data-nivel="g1"] { color: var(--tg1); } .ficha-resumen[data-nivel="g2"] { color: var(--tg2); }
+.ficha-resumen[data-nivel="g3"] { color: var(--tg3); } .ficha-resumen[data-nivel="g4"] { color: var(--tg4); }
 
-/* hora: la cinta es el cielo de las próximas 24 horas */
+/* hora: arriba la tira de días; la cinta es el cielo del día elegido (hoy, de ahora a las 23:50; otro día, de 00:00 a 23:50) */
 .hora { margin-top: 8px; }
+/* tira de días: se desliza de costado con el pulgar (pan-x) sin mover la hoja ni la página; el último botón asoma cortado */
+.dias {
+  position: relative; display: flex; gap: 6px; margin: 0 -16px 2px; padding: 2px 16px; overflow-x: auto; overscroll-behavior-x: contain;
+  touch-action: pan-x; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.dias::-webkit-scrollbar { display: none; }
+.dias::after { content: ""; flex: none; width: 10px; } /* aire al final, para que el último llegue a verse entero */
+.dia {
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid var(--linea-2); background: var(--papel);
+  font-size: .9rem; font-weight: 650; white-space: nowrap; touch-action: pan-x; font-variant-numeric: tabular-nums;
+}
+.dia[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
+.aviso-dia { margin: 0; padding: 0 2px 4px; font-size: .84rem; line-height: 1.25; color: var(--tinta-2); }
 .hora-lectura { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .hora-rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hora-texto { font-size: 1.28rem; font-weight: 780; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
@@ -200,6 +216,7 @@ input.cielo:focus-visible { outline: 3px solid var(--foco); outline-offset: 3px;
   border: 2px solid var(--linea-2); background: var(--papel); font-weight: 650; font-size: .86rem; white-space: nowrap;
 }
 .chip-marca { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--linea-2); display: inline-block; flex: none; }
+.chip:disabled { opacity: .45; cursor: default; border-style: dashed; }
 .chip[aria-pressed="true"] { background: var(--acento); color: var(--acento-fg); border-color: var(--acento); }
 .chip[aria-pressed="true"] .chip-marca { border-color: currentColor; background: currentColor; -webkit-mask: none; position: relative; }
 .chip[aria-pressed="true"] .chip-marca::after { content: ""; position: absolute; left: 4px; top: -1px; width: 5px; height: 10px; border: solid var(--acento); border-width: 0 2.5px 2.5px 0; transform: rotate(40deg); }
@@ -306,6 +323,9 @@ marca-nivel, .marca { display: block; }
 .hero-titulo { font-size: clamp(1.45rem, 7vw, 1.8rem); line-height: 1.05; font-weight: 790; letter-spacing: -.018em; }
 .hero-motivo { margin-top: 4px; font-size: 1.02rem; font-weight: 560; }
 .hero-nota { margin-top: 8px; font-size: .84rem; font-weight: 700; letter-spacing: .01em; padding-top: 6px; border-top: 1.5px solid color-mix(in srgb, var(--hero-fg) 45%, transparent); }
+.hero-otro { display: block; background: var(--papel-2); color: var(--tinta); border: 2px dashed var(--linea-2); }
+.hero-otro .hero-titulo { font-size: clamp(1.2rem, 5.6vw, 1.45rem); }
+.hero-otro .hero-motivo { font-size: .95rem; color: var(--tinta-2); }
 .acciones { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 
 .sec { display: grid; gap: 8px; padding-top: 16px; border-top: 1.5px solid var(--linea); }
@@ -327,7 +347,7 @@ marca-nivel, .marca { display: block; }
 .casilla-nombre { font-weight: 700; }
 .casilla-det { font-size: .88rem; color: var(--tinta-2); }
 
-.tira { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: thin; }
+.tira { position: relative; display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 10px; scroll-snap-type: x proximity; scroll-padding: 0 16px; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: thin; }
 .hcol {
   --hc-bg: #f0e8ca; --hc-fg: #25231b;
   flex: none; width: 54px; min-height: 96px; display: grid; justify-items: center; align-content: space-between; gap: 2px; padding: 8px 2px 8px;
@@ -387,6 +407,7 @@ marca-nivel, .marca { display: block; }
   .subfrase { font-size: .82rem; }
   .hora { margin-top: 2px; }
   .hora-lectura { min-height: 36px; }
+  .dias { padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
   .hora-texto { font-size: 1.05rem; }
   input.cielo { height: 38px; }
   .clima-fila { min-height: 28px; padding-bottom: 2px; font-size: .86rem; }
@@ -398,10 +419,12 @@ marca-nivel, .marca { display: block; }
   .frase { font-size: clamp(1.15rem, 5.6vw, 1.35rem); }
   .subfrase { font-size: .84rem; }
   .hora { margin-top: 2px; }
-  .hora-lectura { min-height: 40px; }
+  .dias { padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+  .hora-lectura { min-height: 36px; }
   .hora-texto { font-size: 1.15rem; }
   input.cielo { height: 40px; }
-  .clima-fila { min-height: 30px; padding-bottom: 2px; font-size: .88rem; }
+  .aviso-dia { font-size: .8rem; padding-bottom: 2px; }
+  .clima-fila { min-height: 28px; padding-bottom: 2px; font-size: .88rem; }
 }
 @media (max-width: 340px) {
   .cabeza, .controles { padding-left: 12px; padding-right: 12px; }
@@ -443,8 +466,8 @@ marca-nivel, .marca { display: block; }
 .gente-detalle { font-size: 1.7rem; }
 .gente-con[data-gente="1"] .gente-detalle { color: var(--tg1); } .gente-con[data-gente="2"] .gente-detalle { color: var(--tg2); }
 .gente-con[data-gente="3"] .gente-detalle { color: var(--tg3); } .gente-con[data-gente="4"] .gente-detalle { color: var(--tg4); }
-.gente-barras { display: flex; height: 84px; }
-.gb { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0 1px; border: 0; background: none; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; color: inherit; }
+.gente-barras { display: flex; justify-content: flex-start; height: 84px; }
+.gb { flex: 1 1 0; max-width: 30px; min-width: 0; min-height: 0; padding: 0 1px; border: 0; background: none; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; color: inherit; }
 .gb-barra { display: block; height: calc((100% - 18px) * 1); position: relative; }
 .gb-barra::after { content: ""; position: absolute; inset: auto 0 0; height: var(--a); border-radius: 3px 3px 0 0; background: var(--g1); }
 .gb[data-gente="2"] .gb-barra::after { background: var(--g2); } .gb[data-gente="3"] .gb-barra::after { background: var(--g3); } .gb[data-gente="4"] .gb-barra::after { background: var(--g4); }

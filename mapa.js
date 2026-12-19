@@ -176,6 +176,15 @@ export class Mapa extends EventTarget {
     if (this.listo) this._datos();
   }
 
+  /** Map id -> nivel de baño a dibujar, o null para el de cada playa. De otro día solo se sabe que una está inhabilitada. */
+  setBanios(niveles) {
+    const clave = niveles ? [...niveles].join() : '';
+    if (clave === (this._claveBanio || '')) return;
+    this._claveBanio = clave;
+    this.banios = niveles;
+    if (this.listo) this._datos();
+  }
+
   setPlayas(playas) {
     this.playas = playas;
     if (this.listo) this._datos();
@@ -186,7 +195,7 @@ export class Mapa extends EventTarget {
     const fs = this.playas.map((p) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: p.centro },
-      properties: { id: p.id, nombre: p.nombre, nivel: 'g' + (this.gente?.get(p.id) || 0), banio: p.banio?.nivel || 'sin_dato', sel: p.id === this.sel ? 1 : 0, prio: p.id === this.sel ? -1e6 : -(p.largo_m || 100) },
+      properties: { id: p.id, nombre: p.nombre, nivel: 'g' + (this.gente?.get(p.id) || 0), banio: this.banios?.get(p.id) ?? (p.banio?.nivel || 'sin_dato'), sel: p.id === this.sel ? 1 : 0, prio: p.id === this.sel ? -1e6 : -(p.largo_m || 100) },
     }));
     m.getSource('marcas')?.setData({ type: 'FeatureCollection', features: fs });
     for (const p of this.playas) m.setFeatureState({ source: 'playas', id: p.id }, { nivel: 'g' + (this.gente?.get(p.id) || 0) });

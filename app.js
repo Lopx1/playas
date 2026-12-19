@@ -1,5 +1,5 @@
 // Pegamento: hora, estado, mapa, hoja, lista y ficha.
-import { h, hhmm, etiquetaDia, n0, redondeo, duracion, hace, vaciar, parseFecha, reducirMovimiento, metros } from './util.js';
+import { h, hhmm, etiquetaDia, n0, redondeo, hace, vaciar, parseFecha, reducirMovimiento, metros, claveDiaMs, numeroDeClave, fechaDeClave, minutoDelDia, diaEnCriollo } from './util.js';
 import { icono, marcaNivel } from './iconos.js';
 import { alturaSol, fase, FASE_TEXTO, luces, cuboUI, proximoCruce, UMBRAL_ATARDECE, UMBRAL_OSCURECE } from './sol.js';
 import { Datos, climaA, ZONAS } from './datos.js';
@@ -9,14 +9,21 @@ import { genteA, horaPico, reportar } from './gente.js';
 import { ponerCodigo } from './directo/marcas.js';
 import { Hoja } from './hoja.js';
 import { Lista } from './lista.js';
-import { cuerpoFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
+import { cuerpoFicha, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
+import { banioA, avisoConfianza } from './dia.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
-for (const id of ['mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
+for (const id of ['mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
 
 const S = {
-  offset: 0,            // minutos desde ahora (0 a 1440)
+  ahora: true,          // se mira el momento actual (el control en su primer punto, hoy)
+  dia: claveDiaMs(Date.now()), // día elegido, 'AAAA-MM-DD' en hora de Montevideo
+  min: 0,               // minuto del día elegido (0 a 1430, de a 10); vale cuando no es "ahora"
+  deAhora: false,       // la hora salió de "ahora" al cambiar de día y nadie la tocó
+  hoy: claveDiaMs(Date.now()),
+  otroDia: false,       // el día elegido no es hoy: el baño y las banderas no se saben
+  dias: 0,              // días de distancia con hoy
   fecha: new Date(),
   alt: 20,
   orden: 'gente',
@@ -27,6 +34,8 @@ const S = {
   sel: null,
   pushed: false,
   firmaFicha: '',
+  diaFicha: '',
+  firmaDias: '',
   zonaVista: 'rambla',
 };
 
@@ -41,7 +50,7 @@ const reducido = () => reducirMovimiento();
 
 // ---------- iconos fijos ----------
 R['ficha-volver'].append(icono('atras', { tam: 22 }));
-$('leyenda-banio').append(...[['precaucion', 'Mejor no bañarse'], ['no', 'No bañarse']].map(([n, t]) => h('li', null, marcaNivel(n, { tam: 16 }), t)));
+$('leyenda-banio').append(...[['precaucion', 'Mejor no bañarse'], ['no', 'No bañarse']].map(([n, t]) => h('li', { dataset: { nivel: n } }, marcaNivel(n, { tam: 16 }), t)));
 $('leyenda').append(...['Vacía', 'Poca', 'Bastante', 'Mucha'].map((t, i) => h('li', null, marcaNivel('g' + (i + 1), { tam: 16 }), t)));
 R.encuadrar.append(icono('encuadrar', { tam: 22 }));
 for (let i = 0; i < 7; i++) R.esqueleto.append(h('li', { clase: 'fila esq' }, h('span', { clase: 'esq-a' }), h('span', { clase: 'esq-b' }), h('span', { clase: 'esq-c' })));
@@ -60,19 +69,59 @@ function colorCielo(alt) {
   }
   return CIELO[CIELO.length - 1][1];
 }
+/** El cielo del tramo que cubre el control: de ahora a las 23:50 si es hoy, y de 00:00 a 23:50 si es otro día. */
+let claveCielo = '';
 function pintarCielo() {
-  const ahora = Date.now(), paradas = [];
-  for (let m = 0; m <= 1440; m += 30) paradas.push(`${colorCielo(alturaSol(new Date(ahora + m * 60000)))} ${(m / 14.4).toFixed(2)}%`);
+  const hoy = S.dia === S.hoy;
+  const clave = S.dia + (hoy ? '|' + Math.floor(Date.now() / 60000) : '');
+  if (clave === claveCielo) return;
+  claveCielo = clave;
+  const t0 = hoy ? Date.now() : +fechaDeClave(S.dia, 0), t1 = +fechaDeClave(S.dia, 1430), N = 48, paradas = [];
+  for (let i = 0; i <= N; i++) paradas.push(`${colorCielo(alturaSol(new Date(t0 + (t1 - t0) * i / N)))} ${(i / N * 100).toFixed(2)}%`);
   R.hora.style.setProperty('--cielo', `linear-gradient(90deg, ${paradas.join(', ')})`);
 }
-
-const fechaDe = (off) => new Date(Date.now() + off * 60000);
 
 let pendiente = 0;
 function programarHora() { if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; aplicarHora(); }); }
 
+/** Primer punto del control después de ahora, en minutos del día (hoy el control arranca en "Ahora" y sigue desde ahí). */
+const primeraHoy = () => (Math.floor(minutoDelDia(Date.now()) / 10) + 1) * 10;
+
+/** Los días que se ofrecen: hoy y los que tienen estimación u horas de clima, hasta hoy + 6. Nunca un día sin datos. */
+function diasOfrecidos() {
+  const est = datos.estado;
+  if (!est) return [];
+  const n0h = numeroDeClave(S.hoy);
+  return [S.hoy, ...est.dias.filter((d) => d > S.hoy && numeroDeClave(d) - n0h <= 6)];
+}
+
+/** Deja la selección coherente con el reloj y con los datos: sin día pasado, sin día sin datos, sin hora que ya pasó. */
+function ajustarSeleccion() {
+  S.hoy = claveDiaMs(Date.now());
+  if (S.ahora) S.dia = S.hoy;
+  else {
+    const ofrecidos = diasOfrecidos();
+    if (S.dia < S.hoy || (ofrecidos.length && !ofrecidos.includes(S.dia))) { S.ahora = true; S.dia = S.hoy; S.deAhora = false; }
+    else if (S.dia === S.hoy && S.min < primeraHoy()) { S.ahora = true; S.deAhora = false; }
+  }
+  S.otroDia = S.dia !== S.hoy;
+  S.dias = S.otroDia ? numeroDeClave(S.dia) - numeroDeClave(S.hoy) : 0;
+}
+
+/** Lleva el control a lo elegido: hoy va de "Ahora" a las 23:50 y su primer punto es "Ahora"; otro día, de 00:00 a 23:50. */
+function sincronizarControl() {
+  const hoy = !S.otroDia, first = primeraHoy();
+  const max = hoy ? (first > 1430 ? 0 : 1 + (1430 - first) / 10) : 143;
+  if (R.hora.max !== String(max)) R.hora.max = String(max);
+  const v = hoy ? (S.ahora ? 0 : (S.min - first) / 10 + 1) : S.min / 10;
+  if (Number(R.hora.value) !== v) R.hora.value = String(v);
+  R.hora.disabled = max === 0;
+  R.hora.setAttribute('aria-label', hoy ? 'Hora a mirar, de ahora a las 23:50' : `Hora a mirar, ${diaEnCriollo(S.fecha)}, de 00:00 a 23:50`);
+}
+
 function aplicarHora() {
-  S.fecha = fechaDe(S.offset);
+  ajustarSeleccion();
+  S.fecha = S.ahora ? new Date() : fechaDeClave(S.dia, S.min);
   const f = fase(S.fecha);
   S.alt = f.alt;
   const root = document.documentElement;
@@ -84,13 +133,19 @@ function aplicarHora() {
   root.style.setProperty('--luces', luces(f.alt).toFixed(3));
   mapa.setSol(f.alt);
 
-  const ahora = S.offset === 0;
-  R['hora-texto'].textContent = ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}`;
-  R['hora-fase'].textContent = ahora ? `${hhmm(S.fecha)} · ${FASE_TEXTO[f.id]}` : FASE_TEXTO[f.id];
-  R.hora.setAttribute('aria-valuetext', ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} a las ${hhmm(S.fecha)}, ${FASE_TEXTO[f.id]}`);
-  R['hora-ahora'].hidden = ahora;
-  R.hora.style.setProperty('--p', (S.offset / 1440 * 100).toFixed(2) + '%');
-  R['nota-hora'].hidden = ahora || !datos.estado;
+  pintarCielo();
+  sincronizarControl();
+  pintarDias();
+  R['hora-texto'].textContent = S.ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}`;
+  R['hora-fase'].textContent = S.ahora ? `${hhmm(S.fecha)} · ${FASE_TEXTO[f.id]}` : FASE_TEXTO[f.id];
+  R.hora.setAttribute('aria-valuetext', S.ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} a las ${hhmm(S.fecha)}, ${FASE_TEXTO[f.id]}`);
+  R['hora-ahora'].hidden = S.ahora || S.otroDia; // en otro día se vuelve con "Hoy"
+  const aviso = avisoConfianza(S.dias);
+  R['aviso-dia'].hidden = !aviso;
+  R['aviso-dia'].textContent = aviso || '';
+  pintarNota();
+  pintarFiltroApta();
+  pintarLeyendaBanio();
   pintarGente();
   pintarFrase();
   pintarClima();
@@ -98,10 +153,94 @@ function aplicarHora() {
   if (S.sel) pintarFicha();
 }
 
+/** De otro día solo se sabe la playa inhabilitada: fuera de su ficha, la leyenda de baño parecería un pronóstico. */
+function pintarLeyendaBanio() {
+  const el = $('leyenda-banio');
+  el.querySelector('[data-nivel="precaucion"]').hidden = S.otroDia;
+  el.hidden = !mapa.cerca || (S.otroDia && !playaPorId(S.sel)?.inhabilitada);
+}
+
+function pintarNota() {
+  R['nota-hora'].hidden = S.ahora || !datos.estado;
+  R['nota-hora'].textContent = S.otroDia
+    ? 'La gente es una estimación para ese día. El baño y las banderas se saben en el día.'
+    : 'La gente es una estimación para esa hora. Las banderas y el baño son de ahora.';
+}
+
+/** El baño de hoy no sirve para otro día: ese filtro se apaga y no filtra; al volver a hoy recupera su estado. */
+function pintarFiltroApta() {
+  const b = document.querySelector('[data-filtro="apta"]');
+  b.disabled = S.otroDia;
+  b.setAttribute('aria-pressed', String(S.filtros.apta && !S.otroDia));
+  if (S.otroDia) { b.title = 'El baño se sabe ese día'; b.setAttribute('aria-label', 'Apta: no disponible, el baño se sabe ese día'); }
+  else { b.removeAttribute('title'); b.removeAttribute('aria-label'); }
+}
+
+// ---------- tira de días ----------
+function pintarDias() {
+  const lista = diasOfrecidos();
+  const firma = lista.join() + '|' + S.hoy;
+  if (firma !== S.firmaDias) {
+    S.firmaDias = firma;
+    vaciar(R.dias);
+    for (const d of lista) {
+      const fecha = fechaDeClave(d, 720);
+      const largo = diaEnCriollo(fecha).replace(/^el /, '');
+      const b = h('button', { type: 'button', clase: 'dia', dataset: { dia: d }, 'aria-pressed': 'false', 'aria-label': /^[a-záéíóú]+ \d+$/.test(largo) ? largo : null }, etiquetaDia(fecha));
+      b.addEventListener('click', () => elegirDia(d));
+      R.dias.append(b);
+    }
+    S.diaVisto = '';
+  }
+  R.dias.hidden = lista.length < 2;
+  for (const b of R.dias.children) b.setAttribute('aria-pressed', String(b.dataset.dia === S.dia));
+  if (S.diaVisto !== S.dia && !R.dias.hidden) { S.diaVisto = S.dia; mostrarDia(); }
+}
+
+/** El día elegido siempre a la vista, y si hay más a la derecha, el siguiente asoma cortado. */
+function mostrarDia() {
+  const c = R.dias, b = c.querySelector('[aria-pressed="true"]');
+  if (!b) return;
+  const izq = b.offsetLeft, der = izq + b.offsetWidth, margen = 16;
+  let x = null;
+  if (izq - margen < c.scrollLeft) x = Math.max(0, izq - margen - 24);
+  else if (der + margen > c.scrollLeft + c.clientWidth) x = der + margen + 24 - c.clientWidth;
+  if (x != null) c.scrollTo({ left: Math.max(0, x), behavior: reducido() ? 'auto' : 'smooth' });
+}
+
+/** Minuto (de a 10) con más gente en la costa ese día. */
+function minutoPico(dia) {
+  const ini = +fechaDeClave(dia, 0);
+  const t = horaPico(datos.estado.playas.filter((p) => !p.inhabilitada), ini, ini + 86400000 - 1);
+  return t ? Math.min(1430, Math.round(minutoDelDia(+t) / 10) * 10) : 14 * 60;
+}
+
+/** Cambia de día conservando la hora. Si venía de "Ahora" usa la hora actual; si cae de noche, la hora con más gente de ese día. */
+function elegirDia(clave) {
+  ajustarSeleccion();
+  if (!datos.estado || clave === S.dia) return;
+  const deAhora = S.ahora || S.deAhora;
+  if (clave === S.hoy) {
+    if (deAhora) S.ahora = true; // lo de hoy vuelve a "Ahora"; si la hora elegida ya pasó, ajustarSeleccion también lo hace
+    S.dia = S.hoy;
+    S.deAhora = false;
+  } else {
+    // solo desde "Ahora" se calcula la hora; después, cada cambio de día conserva la que ya había
+    let min = S.ahora ? Math.min(1430, Math.round(minutoDelDia(Date.now()) / 10) * 10) : S.min;
+    if (S.ahora && (min < 8 * 60 || min > 21 * 60)) min = minutoPico(clave);
+    S.dia = clave; S.min = min; S.ahora = false; S.deAhora = deAhora;
+  }
+  S.horaElegida = true;
+  aplicarHora();
+  lista.anunciar(`Mirando ${S.otroDia ? diaEnCriollo(S.fecha) : 'hoy'}.`);
+}
+
 /** Pinta la arena y los marcadores según la gente a la hora elegida. */
 function pintarGente() {
   const est = datos.estado;
-  if (est) mapa.setGente(new Map(est.playas.map((p) => [p.id, genteA(p, S.fecha, S.offset === 0).nivel])));
+  if (!est) return;
+  mapa.setGente(new Map(est.playas.map((p) => [p.id, genteA(p, S.fecha, S.ahora).nivel])));
+  mapa.setBanios(S.otroDia ? new Map(est.playas.map((p) => [p.id, banioA(p, true).nivel])) : null);
 }
 
 /** De noche todas están vacías y no hay nada que elegir: arrancar en el próximo pico. */
@@ -114,15 +253,27 @@ function elegirHoraInicial() {
   if (pico && pico - ahora > 3600000) irAHora(pico);
 }
 
+/** Va a una fecha: cambia de día si hace falta. Lo de hoy que ya pasó queda en "Ahora". */
 function irAHora(fecha) {
-  const off = Math.round((fecha - Date.now()) / 600000) * 10;
-  S.offset = Math.min(1440, Math.max(0, off));
-  R.hora.value = S.offset;
+  const ms = +fecha;
+  S.dia = claveDiaMs(ms);
+  S.min = Math.min(1430, Math.round(minutoDelDia(ms) / 10) * 10);
+  S.ahora = false; S.deAhora = false;
+  S.horaElegida = true;
   programarHora();
 }
 
-R.hora.addEventListener('input', () => { S.horaElegida = true; S.offset = Number(R.hora.value); programarHora(); });
-R['hora-ahora'].addEventListener('click', () => { S.horaElegida = true; S.offset = 0; R.hora.value = 0; aplicarHora(); R.hora.focus(); });
+R.hora.addEventListener('input', () => {
+  ajustarSeleccion();
+  S.horaElegida = true; S.deAhora = false;
+  const v = Number(R.hora.value);
+  if (!S.otroDia) {
+    if (v === 0) S.ahora = true;
+    else { S.ahora = false; S.min = primeraHoy() + (v - 1) * 10; }
+  } else S.min = v * 10;
+  programarHora();
+});
+R['hora-ahora'].addEventListener('click', () => { S.horaElegida = true; S.ahora = true; S.deAhora = false; S.dia = S.hoy; aplicarHora(); R.hora.focus(); });
 
 // ---------- frase de arriba ----------
 function textoAptas(n) { return n === 0 ? 'Ninguna apta ahora' : n === 1 ? '1 apta ahora' : `${n} aptas ahora`; }
@@ -144,18 +295,19 @@ function pintarFrase() {
     R.subfrase.textContent = datos.cargando ? '' : 'Probá de nuevo en un rato.';
     return;
   }
-  const pl = est.playas, esAhora = S.offset === 0;
-  const aptas = pl.filter((p) => p.banio.nivel === 'si').length;
-  const g = pl.map((p) => ({ p, ...genteA(p, S.fecha, esAhora) }));
+  const esAhora = S.ahora;
+  const aptas = est.playas.filter((p) => p.banio.nivel === 'si').length;
+  // la playa inhabilitada no entra: ni se recomienda ni hay a quién avisarle
+  const g = est.playas.filter((p) => !p.inhabilitada).map((p) => ({ p, ...genteA(p, S.fecha, esAhora) }));
   const llenas = g.filter((x) => x.nivel >= 3).sort((x, y) => y.indice - x.indice);
   // para recomendar: cerca de lo que se está mirando, sin las del oeste salvo que se mire el oeste
-  const tranquilas = g.filter((x) => (x.nivel === 1 || x.nivel === 2) && !x.p.inhabilitada)
+  const tranquilas = g.filter((x) => x.nivel === 1 || x.nivel === 2)
     .filter((x) => x.p.zona === S.zonaVista || (S.zonaVista !== 'oeste' && ['rambla', 'ciudad_costa'].includes(x.p.zona)))
     .sort((x, y) => x.indice - y.indice).slice(0, 3).map((x) => x.p.nombre);
   const junta = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0]);
   const partes = [];
   let principal;
-  if (!g.some((x) => x.nivel)) { principal = 'Sin estimación de gente'; partes.push(textoAptas(aptas)); }
+  if (!g.some((x) => x.nivel)) { principal = 'Sin estimación de gente'; if (esAhora) partes.push(textoAptas(aptas)); }
   else if (llenas.length) {
     principal = `Evitá ${junta(llenas.slice(0, 2).map((x) => x.p.nombre))}`;
     if (tranquilas.length) partes.push(`Más tranquilas: ${junta(tranquilas)}`);
@@ -245,7 +397,7 @@ function pintarLista() {
   R.playas.hidden = !est;
   R.contador.hidden = !est;
   if (!est) return;
-  const n = lista.actualizar(est.playas, { orden: S.orden, filtros: S.filtros, pos: S.pos, sel: S.sel, fecha: S.fecha, ahora: S.offset === 0 });
+  const n = lista.actualizar(est.playas, { orden: S.orden, filtros: S.filtros, pos: S.pos, sel: S.sel, fecha: S.fecha, ahora: S.ahora, otroDia: S.otroDia });
   R.playas.hidden = n === 0;
   if (R.vacio.hidden === false) R.esqueleto.hidden = true;
 }
@@ -300,6 +452,7 @@ function cancelarElegir() { S.elegir = false; R.elegir.hidden = true; }
 for (const b of document.querySelectorAll('[data-orden]')) b.addEventListener('click', () => setOrden(b.dataset.orden));
 for (const b of document.querySelectorAll('[data-filtro]')) b.addEventListener('click', () => {
   const k = b.dataset.filtro;
+  if (b.disabled) return;
   S.filtros[k] = !S.filtros[k];
   b.setAttribute('aria-pressed', String(S.filtros[k]));
   pintarLista();
@@ -342,7 +495,7 @@ async function alReportar(id, nivel) {
     await reportar(id, nivel);
     if (nivel) mios.set(id, { nivel, t: Date.now() }); else mios.delete(id);
     S.horaElegida = true;
-    S.offset = 0; R.hora.value = 0; // lo marcado es de ahora: mostrarlo
+    S.ahora = true; S.deAhora = false; S.dia = S.hoy; // lo marcado es de ahora: mostrarlo
     aplicarHora();
     lista.anunciar(nivel ? 'Gracias, quedó marcado.' : 'Borrado.');
     datos.pedir();
@@ -363,7 +516,8 @@ function alCodigo(id, texto) {
 
 function playaPorId(id) { return datos.estado?.playas.find((p) => p.id === id) || null; }
 
-function firmaDe(p) { return JSON.stringify([p, miReporte(p.id), datos.estado?.fuentes, S.offset > 0, Math.round(S.fecha / 600000), datos.estado?.generado]); }
+// Sin las 168 horas de la playa: si cambian, cambió estado.generado.
+function firmaDe(p) { return JSON.stringify([p.id, miReporte(p.id), datos.estado?.fuentes, S.ahora, S.dia, S.otroDia, Math.round(S.fecha / 600000), datos.estado?.generado, datos.sinConexion]); }
 
 function pintarFicha() {
   const p = playaPorId(S.sel);
@@ -371,22 +525,27 @@ function pintarFicha() {
   const firma = firmaDe(p);
   R['ficha-nombre'].textContent = p.nombre;
   vaciar(R['ficha-resumen']);
-  R['ficha-resumen'].append(marcaNivel(p.banio.nivel, { tam: 16 }), h('span', null, p.banio.titulo));
-  R['ficha-resumen'].dataset.nivel = p.banio.nivel;
+  const res = resumenFicha(p, S);
+  R['ficha-resumen'].append(marcaNivel(res.marca, { tam: 16 }), h('span', null, res.texto));
+  R['ficha-resumen'].dataset.nivel = res.nivel;
   if (firma === S.firmaFicha) return;
   S.firmaFicha = firma;
   const prevScroll = R.scroll.scrollTop;
   const tira = R['panel-ficha'].querySelector('.tira');
-  const prevTira = tira ? tira.scrollLeft : null;
+  const prevTira = tira && S.diaFicha === S.dia ? tira.scrollLeft : null; // al cambiar de día la tira arranca en la hora elegida
+  S.diaFicha = S.dia;
   const foco = document.activeElement && R['panel-ficha'].contains(document.activeElement) ? (document.activeElement.dataset.accion || document.activeElement.className) : null;
-  const cuerpo = cuerpoFicha(p, { estado: datos.estado, fecha: S.fecha, ahora: S.offset === 0, irAHora, miReporte: miReporte(p.id), alReportar, alCodigo });
+  const cuerpo = cuerpoFicha(p, { estado: datos.estado, fecha: S.fecha, ahora: S.ahora, otroDia: S.otroDia, dias: S.dias, irAHora, miReporte: miReporte(p.id), alReportar, alCodigo });
   R['panel-ficha'].replaceChildren(cuerpo);
   cuerpo.querySelector('[data-accion="volver"]').addEventListener('click', cerrarFicha);
   R.scroll.scrollTop = prevScroll;
   const t2 = cuerpo.querySelector('.tira');
   if (t2) {
-    if (prevTira != null) t2.scrollLeft = prevTira;
-    else { const s = t2.querySelector('.es-sel'); if (s) t2.scrollLeft = Math.max(0, s.offsetLeft - 22); }
+    const s = t2.querySelector('.es-sel');
+    if (prevTira != null) {
+      t2.scrollLeft = prevTira;
+      if (s && (s.offsetLeft < t2.scrollLeft || s.offsetLeft + s.offsetWidth > t2.scrollLeft + t2.clientWidth)) t2.scrollLeft = Math.max(0, s.offsetLeft - 22);
+    } else if (s) t2.scrollLeft = Math.max(0, s.offsetLeft - 22);
   }
   if (foco) { const e = cuerpo.querySelector(foco === 'volver' ? '[data-accion="volver"]' : `.${String(foco).split(' ')[0]}`); e?.focus({ preventScroll: true }); }
 }
@@ -417,6 +576,7 @@ function abrirFicha(id, { origen = 'lista', desdeUrl = false } = {}) {
   R.scroll.scrollTop = 0;
   document.title = `${p.nombre} · Playas del río`;
   mapa.seleccionar(id);
+  pintarLeyendaBanio();
   pintarLista();
   hoja.ir(hoja.lateral ? hoja.estado : 'media', { silencio: true });
   document.documentElement.dataset.hoja = hoja.estado;
@@ -425,7 +585,7 @@ function abrirFicha(id, { origen = 'lista', desdeUrl = false } = {}) {
   mapa.relleno = rel;
   mapa.volarA(p.centro, { zoom: 15.3, rapido: reducido() });
   R['ficha-nombre'].focus({ preventScroll: true });
-  lista.anunciar(`Ficha de ${p.nombre}. ${p.banio.titulo}.`);
+  lista.anunciar(`Ficha de ${p.nombre}. ${resumenFicha(p, S).texto}.`);
 }
 
 function cerrarFicha({ desdePop = false } = {}) {
@@ -439,6 +599,7 @@ function cerrarFicha({ desdePop = false } = {}) {
   S.firmaFicha = '';
   modoFicha(false);
   mapa.seleccionar(null);
+  pintarLeyendaBanio();
   pintarLista();
   pintarClima();
   document.title = 'Playas del río';
@@ -466,7 +627,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- mapa ----------
-mapa.addEventListener('cerca', (e) => { $('leyenda-banio').hidden = !e.detail; });
+mapa.addEventListener('cerca', () => pintarLeyendaBanio());
 mapa.addEventListener('toca-playa', (e) => { if (S.elegir) return; abrirFicha(e.detail, { origen: 'mapa' }); });
 mapa.addEventListener('toca-mapa', (e) => { if (S.elegir) { ponerPos(e.detail); if (S.orden !== 'cerca') setOrden('cerca', { sinPedir: true }); } });
 mapa.addEventListener('mueve-fin', () => { if (!S.sel) pintarClima(); });
@@ -500,18 +661,13 @@ function alCambiarDatos() {
   document.documentElement.dataset.datos = est ? (datos.sinConexion ? 'viejos' : 'ok') : datos.cargando ? 'carga' : 'nada';
   if (est) {
     mapa.setPlayas(est.playas);
-    pintarGente();
     elegirHoraInicial();
     if (S.hashPendiente && playaPorId(S.hashPendiente)) { const id = S.hashPendiente; S.hashPendiente = null; abrirFicha(id, { desdeUrl: true }); }
     else if (S.sel && !playaPorId(S.sel)) cerrarFicha();
   }
   pintarAvisos();
-  pintarLista();
   pintarPie();
-  pintarFrase();
-  pintarClima();
-  if (S.sel) pintarFicha();
-  R['nota-hora'].hidden = S.offset === 0 || !est;
+  aplicarHora(); // gente, frase, clima, lista, ficha, días y control con los datos nuevos
   hoja.medir();
 }
 datos.addEventListener('cambio', alCambiarDatos);
@@ -527,8 +683,16 @@ aplicarHora();
 pintarCielo();
 datos.arrancar();
 if (datos.estado) alCambiarDatos();
-setInterval(() => { if (document.visibilityState === 'visible') { if (S.offset === 0) aplicarHora(); pintarCielo(); } }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { aplicarHora(); pintarCielo(); } });
+// Cada minuto: si pasó la medianoche o cambió el primer punto del control, se rearma todo (un día elegido que quedó atrás vuelve a "Ahora").
+let marcaReloj = '';
+function revisarReloj() {
+  const m = claveDiaMs(Date.now()) + '|' + primeraHoy();
+  const cambio = m !== marcaReloj;
+  marcaReloj = m;
+  if (S.ahora || cambio) aplicarHora(); else pintarCielo();
+}
+setInterval(() => { if (document.visibilityState === 'visible') revisarReloj(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aplicarHora(); });
 
 // ganchos para pruebas (no se usan en la página)
-window.__playas = { S, mapa, hoja, datos, abrirFicha, cerrarFicha, irAHora };
+window.__playas = { S, mapa, hoja, datos, abrirFicha, cerrarFicha, irAHora, elegirDia, diasOfrecidos };

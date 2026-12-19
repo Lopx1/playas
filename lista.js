@@ -2,6 +2,7 @@
 import { h, metros, kmTexto, reducirMovimiento } from './util.js';
 import { marcaNivel, lampara } from './iconos.js';
 import { GENTE_TEXTO, genteA } from './gente.js';
+import { banioA } from './dia.js';
 
 export const LUZ_TEXTO = { si: 'Con luz', parcial: 'Luz parcial', no: 'Sin luz', sin_dato: 'Luz sin dato' };
 
@@ -33,7 +34,7 @@ export class Lista {
     return { li, btn, marca, nombre, titulo, motivo, luzIco, luzTxt, dist, firma: '' };
   }
 
-  /** ctx: { orden: 'gente'|'cerca'|'costa', filtros: {poca, apta, luz}, pos, sel, fecha, ahora } */
+  /** ctx: { orden: 'gente'|'cerca'|'costa', filtros: {poca, apta, luz}, pos, sel, fecha, ahora, otroDia } */
   actualizar(playas, ctx) {
     const { orden, filtros, pos, sel } = ctx;
     const vistas = new Set();
@@ -41,15 +42,16 @@ export class Lista {
       vistas.add(p.id);
       let f = this.filas.get(p.id);
       if (!f) { f = this._fila(p); this.filas.set(p.id, f); this.ul.append(f.li); }
-      const nivel = p.banio.nivel;
+      const banio = banioA(p, ctx.otroDia);
+      const nivel = banio.nivel;
       const g = genteA(p, ctx.fecha, ctx.ahora);
       p._g = g;
-      const firma = [p.nombre, nivel, p.banio.titulo, g.nivel, !!g.reporte, g.oficial?.detalle, p.luz.rambla].join('|');
+      const firma = [p.nombre, nivel, banio.titulo, g.nivel, !!g.reporte, g.oficial?.detalle, p.luz.rambla].join('|');
       if (firma !== f.firma) {
         f.firma = firma;
         f.nombre.textContent = p.nombre;
         f.titulo.textContent = g.oficial?.detalle || GENTE_TEXTO[g.nivel] + (g.reporte ? ' · visto recién' : '');
-        f.motivo.textContent = p.banio.titulo || '';
+        f.motivo.textContent = banio.titulo || '';
         f.marca.replaceChildren(marcaNivel('g' + g.nivel, { tam: 26 }));
         f.luzIco.replaceChildren(lampara(p.luz.rambla, { tam: 18 }));
         f.luzTxt.textContent = LUZ_TEXTO[p.luz.rambla] || LUZ_TEXTO.sin_dato;
@@ -61,7 +63,7 @@ export class Lista {
       const d = pos ? metros(pos, p.centro) : null;
       p._dist = d;
       f.dist.textContent = orden === 'cerca' && d != null ? kmTexto(d) : '';
-      const pasa = (!filtros.poca || g.nivel === 1 || g.nivel === 2) && (!filtros.apta || nivel === 'si') && (!filtros.luz || p.luz.rambla === 'si');
+      const pasa = (!filtros.poca || g.nivel === 1 || g.nivel === 2) && (!filtros.apta || ctx.otroDia || nivel === 'si') && (!filtros.luz || p.luz.rambla === 'si');
       f.li.hidden = !pasa;
       p._pasa = pasa;
     }
@@ -81,7 +83,7 @@ export class Lista {
     }
 
     const n = playas.filter((p) => p._pasa).length;
-    const hayFiltro = filtros.poca || filtros.apta || filtros.luz;
+    const hayFiltro = filtros.poca || (filtros.apta && !ctx.otroDia) || filtros.luz; // el baño no se sabe de otro día: ese filtro no filtra
     this.contador.textContent = hayFiltro ? `${n} de ${playas.length} playas` : `${playas.length} playas`;
     this.vacio.hidden = n > 0;
     this.ul.hidden = n === 0;
