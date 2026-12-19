@@ -53,7 +53,7 @@ function bloqueGente(p, ctx) {
   const origen = g.oficial ? 'Dato oficial de la Intendencia.'
     : g.reporte ? `Lo marcó ${g.reporte.personas === 1 ? 'alguien' : g.reporte.personas + ' personas'} en la playa, ${hace(new Date(g.reporte.hora))}. Las barras son la estimación.`
     : !est ? ''
-    : est.base === 'uso' ? `Estimación, no un conteo: según los viajes en ómnibus y la basura del verano pasado, la hora, el día y el clima.${g.confianza === 'baja' ? ' Acá es menos precisa.' : ''}`
+    : est.base === 'uso' ? `Estimación, no un conteo: según seis veranos de viajes en ómnibus, la basura de la playa, la hora, el día y el clima.${g.confianza === 'baja' ? ' Acá es menos precisa.' : ''}`
       : p.departamento === 'Montevideo' ? 'Estimación poco precisa: no hay datos de uso propios, se calcula como la playa vecina.'
       : 'Estimación poco precisa: en Canelones no hay datos de uso, se calcula por la población cercana, la hora, el día y el clima.';
   return h('section', { clase: 'gente gente-con', dataset: { gente: g.nivel }, 'aria-label': 'Cantidad de gente' },

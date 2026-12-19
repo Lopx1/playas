@@ -183,7 +183,8 @@ export function sol(ahora, lat = POCITOS[0], lon = POCITOS[1]) {
 // ------------------------------------------------------------------ gente
 const NIVELES = [[0.05, 1], [0.18, 2], [0.42, 3]];
 const CURVA = [.02, .01, .01, .01, .01, .02, .04, .07, .12, .20, .32, .45, .55, .65, .78, .91, 1, .95, .80, .57, .31, .14, .07, .04];
-const MES = { 12: .85, 1: 1, 2: .92, 3: .7, 11: .6 };
+const MES = { 12: .82, 1: 1, 2: .65, 3: .35, 11: .6 };
+const HABIL = { 1: .46, 2: .58, 3: .25, 12: .46 };
 const FERIADOS_FIJOS = new Set(['1-1', '1-6', '5-1', '7-18', '8-25', '12-25']);
 const RANGO = { 1: [0, .05], 2: [.05, .18], 3: [.18, .42], 4: [.42, 1] };
 const MINUTOS_REPORTE = 90, DEMANDA_MINIMA = .08, PESO_PREVIO = 2;
@@ -202,20 +203,21 @@ function pascua(a) {
 export function factorDia(f) {
   const { y, m, d } = ymd(f), p = pascua(y);
   if (mod(f + 3, 7) >= 5 || FERIADOS_FIJOS.has(m + '-' + d) || f === p - 48 || f === p - 47 || (p - 6 <= f && f <= p)) return 1.0;
-  return m === 1 || m === 2 ? .45 : .37;
+  return HABIL[m] ?? .4;
 }
 
 /** 0.03 a 1, o null si falta la temperatura. */
 export function factorClima(h) {
   const t = h.temp;
   if (t == null) return null;
-  const calor = Math.max(0.0, Math.min(1.0, (t - 16) / 9));
-  const sol = 1 - .25 * (h.nubes || 0) / 100;
+  const calor = Math.max(0.0, Math.min(1.0, (t - 18) / 12));
+  const sol = 1 - .4 * (h.nubes || 0) / 100;
   const v = h.viento || 0;
   const viento = v <= 30 ? 1 : Math.max(.5, 1 - (v - 30) * .025);
-  const mm = h.lluvia_mm || 0, prob = h.lluvia_prob || 0;
-  const lluvia = mm >= .3 ? .15 : 1 - .5 * Math.max(0, prob - 40) / 60;
-  return Math.max(.03, calor * sol * viento * lluvia);
+  const mm = h.lluvia_mm || 0, prob = h.lluvia_prob;
+  const llueve = mm >= .3 ? 1 : prob != null ? prob / 100 : mm >= .1 ? 1 : 0;
+  const llovido = Math.max(.5, Math.exp(-.4 * Math.sqrt(Math.max(mm, h.lluvia_dia_mm || 0))));
+  return Math.max(.03, calor * sol * viento * llovido * (1 - .5 * llueve));
 }
 
 /** Cuanta gente va a la playa en esa hora (objeto de clima con `t`), de 0 a 1; null si falta la temperatura. */
@@ -225,7 +227,7 @@ export function demanda(hora, arenaConLuz = false) {
   if (c === null) return null;
   let curva = CURVA[hh];
   if (arenaConLuz && hh >= 20 && hh <= 23) curva = Math.max(curva, [.36, .24, .18, .1][hh - 20]);
-  return curva * c * factorDia(dl) * obtener(MES, ymd(dl).m, .45);
+  return curva * c * factorDia(dl) * obtener(MES, ymd(dl).m, .25);
 }
 
 const nivel = (indice) => { for (const [tope, n] of NIVELES) if (indice <= tope) return n; return 4; };
@@ -363,8 +365,15 @@ export function climaZona(z, ahora) {
     if (ahora - 24 * H < t && t <= ahora && h.lluvia_mm != null) { acum += h.lluvia_mm; hay = true; }
   }
   const inicio = ahora - mod(ahora, H);
+  let dia = null, llovido = 0.0;                 // lluvia_dia_mm: lo llovido desde las 6 hasta esa hora inclusive
+  const conDia = horas.map((h) => {
+    const t = aDt(h.t), d = diaLocal(t);
+    if (d !== dia) { dia = d; llovido = 0.0; }
+    if (horaLocal(t) >= 6) llovido += h.lluvia_mm || 0;
+    return { ...h, lluvia_dia_mm: redondear(llovido, 2) };
+  });
   return { ahora: z.actual ?? null, lluvia_24h_mm: hay ? redondear(acum, 1) : null,
-    horas: horas.filter((h) => aDt(h.t) >= inicio).slice(0, HORAS_CLIMA) };
+    horas: conDia.filter((h) => aDt(h.t) >= inicio).slice(0, HORAS_CLIMA) };
 }
 
 /** Estado completo, igual al de GET /api/estado. `ahora` es un Date (o ms). */
