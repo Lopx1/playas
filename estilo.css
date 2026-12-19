@@ -452,6 +452,9 @@ marca-nivel, .marca { display: block; }
 .gb-h { height: 18px; font-size: .72rem; font-weight: 650; line-height: 18px; overflow: visible; white-space: nowrap; }
 .gente-nota { margin: 0; }
 .orden button { padding: 0 10px; }
+.leyenda[hidden] { display: none; }
+.leyenda-banio { margin-top: 38px; width: max-content; }
+.leyenda-banio li { flex: none; white-space: nowrap; } .leyenda .marca { flex: none; }
 @media (max-width: 480px) { .leyenda { top: calc(max(12px, env(safe-area-inset-top)) + 56px); } }
 
 /* ---------- marcar cuánta gente hay ---------- */

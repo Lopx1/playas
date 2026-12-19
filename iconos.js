@@ -40,7 +40,7 @@ export const NIVEL = {
   g0: { forma: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', signo: 'M8 12h8', nombre: 'raya' },
   si: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M7.2 12.4l3.3 3.4 6.4-7.2', nombre: 'tilde' },
   precaucion: { forma: 'M12 2.4c.7 0 1.3.4 1.7 1l8 14.4c.8 1.4-.2 3.2-1.8 3.2H4.1c-1.600 0-2.600-1.800-1.800-3.200l8-14.400c.4-.6 1-1 1.700-1z', signo: 'M12 9v5.2M12 17.6v.1', nombre: 'signo de atención' },
-  no: { forma: 'M12 1.4a2.200 2.200 0 0 1 1.600.7l8.300 8.300a2.200 2.200 0 0 1 0 3.200l-8.300 8.300a2.200 2.200 0 0 1-3.200 0L2.100 13.600a2.200 2.200 0 0 1 0-3.200l8.300-8.300A2.200 2.200 0 0 1 12 1.400z', signo: 'M8.600 8.600l6.800 6.800M15.400 8.600l-6.800 6.800', nombre: 'cruz' },
+  no: { forma: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z', signo: 'M8.600 8.600l6.800 6.800M15.400 8.600l-6.800 6.800', nombre: 'cruz' },
   sin_dato: { forma: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', signo: 'M8 12h8', nombre: 'raya' },
 };
 
@@ -105,6 +105,6 @@ export function pintarMarca(nivel, { px = 26, ratio = 2, relleno, signo, borde, 
   g.lineWidth = 2.6; g.strokeStyle = borde; g.stroke(forma);
   g.fillStyle = relleno; g.fill(forma);
   g.lineWidth = 1.6; g.strokeStyle = borde; g.stroke(forma);
-  g.lineWidth = n.punto || 2.5; g.strokeStyle = signo; g.stroke(marca);
+  g.lineWidth = n.punto || 2.8; g.strokeStyle = signo; g.stroke(marca);
   return g.getImageData(0, 0, c.width, c.height);
 }

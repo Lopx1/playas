@@ -10,6 +10,7 @@ const VISTA_INICIAL = [[-56.19, -34.945], [-55.9, -34.825]]; // de Ramírez a El
 const NOMBRE = ['coalesce', ['get', 'name:es'], ['get', 'name']];
 const SOLO_POLI = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
 const SOLO_LINEA = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
+const ZOOM_AVISOS = 11.6;
 const VACIO = { type: 'FeatureCollection', features: [] };
 
 const ATRIBUCION = [
@@ -59,6 +60,8 @@ function estilo() {
       { id: 'sel-anillo', type: 'circle', source: 'marcas', filter: ['==', ['get', 'sel'], 1], paint: { 'circle-radius': 22, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3, 'circle-stroke-color': '#26241c' } },
       { id: 'marcas', type: 'symbol', source: 'marcas', layout: { 'icon-image': ['concat', 'nivel-', ['get', 'nivel']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'sel'], 1], 0.7, 0.5], 11, ['case', ['==', ['get', 'sel'], 1], 0.9, 0.62], 13, ['case', ['==', ['get', 'sel'], 1], 1.1, 0.85], 15, ['case', ['==', ['get', 'sel'], 1], 1.25, 1]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'prio'] }, paint: {} },
       { id: 'nombres', type: 'symbol', source: 'marcas', layout: { 'text-field': ['get', 'nombre'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 13, 13, 16, 15], 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 15, 1.35], 'text-max-width': 7, 'text-padding': 3, 'symbol-sort-key': ['get', 'prio'] }, paint: { 'text-color': '#26241c', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.8 } },
+      // avisos para bañarse: recién al acercarse, para no tapar lo principal, que es la gente
+      { id: 'avisos', type: 'symbol', source: 'marcas', minzoom: ZOOM_AVISOS, filter: ['match', ['get', 'banio'], ['no', 'precaucion'], true, false], layout: { 'icon-image': ['concat', 'banio-', ['get', 'banio']], 'icon-size': ['interpolate', ['linear'], ['zoom'], ZOOM_AVISOS, 0.8, 15, 1], 'icon-offset': [21, -13], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'prio'] }, paint: {} },
       { id: 'yo-halo', type: 'circle', source: 'yo', paint: { 'circle-radius': 16, 'circle-color': '#2f6fd0', 'circle-opacity': 0.22 } },
       { id: 'yo', type: 'circle', source: 'yo', paint: { 'circle-radius': 7, 'circle-color': '#2f6fd0', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } },
     ],
@@ -127,6 +130,8 @@ export class Mapa extends EventTarget {
       this.dispatchEvent(new Event('reposo'));
     });
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart']) m.on(ev, (e) => { if (e.originalEvent) { this.tocado = true; this.ajusteInicial = false; this.vuelo = null; } });
+    const cerca = () => { const c = m.getZoom() >= ZOOM_AVISOS; if (c !== this.cerca) { this.cerca = c; this.dispatchEvent(new CustomEvent('cerca', { detail: c })); } };
+    m.on('zoom', cerca); cerca();
     m.on('movestart', () => this.dispatchEvent(new Event('mueve-ini')));
     m.on('moveend', () => this.dispatchEvent(new Event('mueve-fin')));
     m.on('error', (e) => this._error(e));
@@ -150,12 +155,12 @@ export class Mapa extends EventTarget {
 
   _buscar(punto) {
     const r = 14;
-    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['marcas', 'nombres', 'arena', 'arena-borde'] });
+    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['avisos', 'marcas', 'nombres', 'arena', 'arena-borde'] });
   }
 
   _clic(e) {
     const hit = this._buscar(e.point);
-    const f = hit.find((x) => x.layer.id === 'marcas') || hit.find((x) => x.layer.id === 'nombres') || hit[0];
+    const f = hit.find((x) => x.layer.id === 'marcas' || x.layer.id === 'avisos') || hit.find((x) => x.layer.id === 'nombres') || hit[0];
     const id = f && (f.properties.id || f.id);
     if (id) this.dispatchEvent(new CustomEvent('toca-playa', { detail: String(id) }));
     else this.dispatchEvent(new CustomEvent('toca-mapa', { detail: [e.lngLat.lng, e.lngLat.lat] }));
@@ -181,7 +186,7 @@ export class Mapa extends EventTarget {
     const fs = this.playas.map((p) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: p.centro },
-      properties: { id: p.id, nombre: p.nombre, nivel: 'g' + (this.gente?.get(p.id) || 0), sel: p.id === this.sel ? 1 : 0, prio: p.id === this.sel ? -1e6 : -(p.largo_m || 100) },
+      properties: { id: p.id, nombre: p.nombre, nivel: 'g' + (this.gente?.get(p.id) || 0), banio: p.banio?.nivel || 'sin_dato', sel: p.id === this.sel ? 1 : 0, prio: p.id === this.sel ? -1e6 : -(p.largo_m || 100) },
     }));
     m.getSource('marcas')?.setData({ type: 'FeatureCollection', features: fs });
     for (const p of this.playas) m.setFeatureState({ source: 'playas', id: p.id }, { nivel: 'g' + (this.gente?.get(p.id) || 0) });
@@ -222,6 +227,11 @@ export class Mapa extends EventTarget {
       const id = 'nivel-' + n;
       if (m.hasImage(id)) m.removeImage(id);
       m.addImage(id, img, { pixelRatio: 2 });
+    }
+    for (const [n, relleno, signoN] of [['precaucion', '#f1c40f', '#2e2400'], ['no', noche ? '#f06a57' : '#d1412f', noche ? '#2e0700' : '#ffffff']]) {
+      const id = 'banio-' + n;
+      if (m.hasImage(id)) m.removeImage(id);
+      m.addImage(id, pintarMarca(n, { relleno, signo: signoN, borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
     }
   }
 

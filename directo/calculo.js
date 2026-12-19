@@ -294,7 +294,8 @@ function muestraRecienteSupera(agua, ahora) {
 }
 
 /** Reglas de `banio` del contrato, en orden; dato faltante nunca da 'apta'. */
-export function nivelBanio(casillas, agua, lluvia24h, departamento, ahora) {
+export function nivelBanio(casillas, agua, lluvia24h, departamento, ahora, inhabilitada = null) {
+  if (inhabilitada) return { nivel: 'no', titulo: 'No habilitada para baños', motivo: inhabilitada };
   const vig = casillas.map((c) => banderaVigente(c, ahora));
   if (vig.includes('negra')) return { nivel: 'no', titulo: 'Salir de la playa', motivo: 'Tormenta eléctrica' };
   for (const c of casillas) {
@@ -385,7 +386,8 @@ export function armarEstado(ahora, base, casillas, agua, clima, fuentes, reporte
     return {
       id: p.id, nombre: p.nombre, zona: p.zona, departamento: p.departamento,
       centro: p.centro, orden: p.orden, largo_m: p.largo_m,
-      banio: nivelBanio(cs, ag, zc ? zc.lluvia_24h_mm : null, p.departamento, t),
+      banio: nivelBanio(cs, ag, zc ? zc.lluvia_24h_mm : null, p.departamento, t, p.inhabilitada),
+      inhabilitada: !!p.inhabilitada,
       mar: marDe(cs, t),
       casillas: casillasOut(cs, t),
       agua: ag,

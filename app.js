@@ -41,6 +41,7 @@ const reducido = () => reducirMovimiento();
 
 // ---------- iconos fijos ----------
 R['ficha-volver'].append(icono('atras', { tam: 22 }));
+$('leyenda-banio').append(...[['precaucion', 'Mejor no bañarse'], ['no', 'No bañarse']].map(([n, t]) => h('li', null, marcaNivel(n, { tam: 16 }), t)));
 $('leyenda').append(...['Vacía', 'Poca', 'Bastante', 'Mucha'].map((t, i) => h('li', null, marcaNivel('g' + (i + 1), { tam: 16 }), t)));
 R.encuadrar.append(icono('encuadrar', { tam: 22 }));
 for (let i = 0; i < 7; i++) R.esqueleto.append(h('li', { clase: 'fila esq' }, h('span', { clase: 'esq-a' }), h('span', { clase: 'esq-b' }), h('span', { clase: 'esq-c' })));
@@ -148,7 +149,7 @@ function pintarFrase() {
   const g = pl.map((p) => ({ p, ...genteA(p, S.fecha, esAhora) }));
   const llenas = g.filter((x) => x.nivel >= 3).sort((x, y) => y.indice - x.indice);
   // para recomendar: cerca de lo que se está mirando, sin las del oeste salvo que se mire el oeste
-  const tranquilas = g.filter((x) => x.nivel === 1 || x.nivel === 2)
+  const tranquilas = g.filter((x) => (x.nivel === 1 || x.nivel === 2) && !x.p.inhabilitada)
     .filter((x) => x.p.zona === S.zonaVista || (S.zonaVista !== 'oeste' && ['rambla', 'ciudad_costa'].includes(x.p.zona)))
     .sort((x, y) => x.indice - y.indice).slice(0, 3).map((x) => x.p.nombre);
   const junta = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0]);
@@ -465,6 +466,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- mapa ----------
+mapa.addEventListener('cerca', (e) => { $('leyenda-banio').hidden = !e.detail; });
 mapa.addEventListener('toca-playa', (e) => { if (S.elegir) return; abrirFicha(e.detail, { origen: 'mapa' }); });
 mapa.addEventListener('toca-mapa', (e) => { if (S.elegir) { ponerPos(e.detail); if (S.orden !== 'cerca') setOrden('cerca', { sinPedir: true }); } });
 mapa.addEventListener('mueve-fin', () => { if (!S.sel) pintarClima(); });
