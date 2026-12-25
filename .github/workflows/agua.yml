@@ -17,12 +17,16 @@ jobs:
           python-version: "3.12"
       - id: bajar
         run: python tarea/bajar_agua.py
+      - name: Eventos y prueba de los parques
+        if: always()
+        continue-on-error: true
+        run: python tarea/bajar_extras.py
       - name: Guardar
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add datos/agua.json
+          git add datos
           git diff --cached --quiet && exit 0
           git commit -m "Actualizar agua"
           git pull --rebase

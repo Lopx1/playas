@@ -3,11 +3,12 @@
 // La gente sale de los boletos de ómnibus (herramientas/medir_lugares.py) y va comparada con la hora más llena de ese
 // mismo lugar. Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
 import { claveDiaMs, minutoDelDia, metros, numeroDeClave, indiceHoras, cercana } from './util.js';
-import { demanda } from './directo/calculo.js';
+import { demanda, reporteVigente } from './directo/calculo.js';
 
 export const TIPOS = {
   feria: { nombre: 'Ferias de barrio' },
   especial: { nombre: 'Ferias especiales' },
+  evento: { nombre: 'Eventos grandes' },
   shopping: { nombre: 'Shoppings' },
   parque: { nombre: 'Parques' },
   interes: { nombre: 'Para visitar' },
@@ -40,6 +41,7 @@ export function estadoLugar(l, fecha) {
   if (va === null) return { va, estado: '', texto: '' };
   if (!va) return { va, estado: 'cerrado', texto: especial ? `Ese día está cerrad${o}` : 'Ese día no abre' };
   const [ini, fin] = tramo;
+  if (l.tipo === 'evento') return { va, estado: 'no_se', texto: ini == null ? 'Es ese día, pero no sabemos la hora' : `${min < ini ? 'Empieza' : 'Empezó'} a las ${horaTexto(ini)}` };
   if (dudoso) return { va, estado: 'no_se', texto: VISPERAS.has(clave.slice(5)) ? 'Víspera de feriado: puede cerrar antes' : 'Es feriado: puede no abrir, confirmalo' };
   if (ini != null && min < ini) return { va, estado: 'cerrado', texto: `Abre a las ${horaTexto(ini)}` };
   if (fin != null && min >= fin) return { va, estado: 'cerrado', texto: `Ya cerró, a las ${horaTexto(fin)}` };
@@ -60,18 +62,43 @@ export function climaDe(l, fecha, zonas) {
 }
 
 /**
- * Gente en un lugar: { nivel 0 a 4, indice }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de ese
- * mismo lugar y tipo de día en un verano común, así que no sirve para comparar un lugar con otro.
+ * Cuánto cambia la gente con el clima de esa hora respecto de un día normal (1 = igual), medido por tipo de lugar en
+ * medir_lugares.py. La temperatura va contra la normal de ese mes y esa hora; `lluvia_dia_mm`, lo llovido desde las 6.
  */
-export function genteLugar(l, fecha, { zonas, curvaFerias } = {}) {
+export function factorClima(clima, tipo, h, clave, hora) {
+  const c = clima?.[tipo];
+  if (!c || !h) return 1;
+  const normal = clima.normal?.[String(Number(clave.slice(5, 7)))]?.[hora];
+  const a = Number.isFinite(normal) && Number.isFinite(h.temp) ? Math.max(-2, Math.min(2, (h.temp - normal) / 5)) : 0; // sin salirse de lo medido
+  const f = 1 + c.fijo + (c.temp || 0) * a + (c.temp2 || 0) * a * a + (c.nubes || 0) * ((h.nubes ?? 50) / 100 - 0.5) + (c.llovido || 0) * Math.sqrt(h.lluvia_dia_mm || 0);
+  return Math.max(0.1, Math.min(1.5, f));
+}
+
+/**
+ * Gente en un lugar: { nivel 0 a 4, indice, reporte }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de
+ * ese mismo lugar y tipo de día en un verano común, así que no sirve para comparar un lugar con otro.
+ * Lo que marcó alguien hace menos de 90 minutos le gana a la estimación (solo mirando "ahora").
+ * Los parques en prueba llevan índice pero nivel 0, hasta que las marcas confirmen la cuenta (datos/parques.json).
+ */
+export function genteLugar(l, fecha, datos = {}) {
+  const est = estimarLugar(l, fecha, datos);
+  const rep = datos.ahora ? reporteVigente(datos.marcas?.[l.id] || [], +fecha) : null;
+  if (rep) return { nivel: rep.nivel, indice: est.indice, reporte: rep };
+  return { ...est, nivel: l.gente?.tipo === 'prueba' && !datos.parquesAprobados ? 0 : est.nivel, reporte: null };
+}
+
+function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {}) {
   const nada = { nivel: 0, indice: null }, g = l.gente;
   if (!g) return nada;
   const ms = +fecha, clave = claveDiaMs(ms), md = clave.slice(5), e = estadoLugar(l, fecha);
-  if (e.estado === 'cerrado' || e.estado === 'no_se' || (g.tipo !== 'clima' && (FERIADOS.has(md) || VISPERAS.has(md)))) return nada;
+  if (e.estado === 'cerrado' || e.estado === 'no_se' || (g.tipo !== 'clima' && g.tipo !== 'prueba' && (FERIADOS.has(md) || VISPERAS.has(md)))) return nada;
   const hora = Math.floor(minutoDelDia(ms) / 60), dia = diaSemana(clave);
   let i = null;
-  if (g.tipo === 'feria') i = curvaFerias ? curvaFerias[hora] * g.tamano : null;
-  else if (g.tipo === 'clima') {
+  if (g.tipo === 'feria') i = curvaFerias ? curvaFerias[hora] * g.tamano * factorClima(clima, 'feria', climaDe(l, fecha, zonas), clave, hora) : null;
+  else if (g.tipo === 'prueba') {
+    const h = climaDe(l, fecha, zonas);
+    i = curvaPaseos ? curvaPaseos[hora] * factorClima(clima, 'parque', h, clave, hora) : null;
+  } else if (g.tipo === 'clima') {
     const h = climaDe(l, fecha, zonas);
     i = h ? demanda(h) : null;
   } else {
@@ -80,7 +107,9 @@ export function genteLugar(l, fecha, { zonas, curvaFerias } = {}) {
       i = curva[hora];
       const f = g.fiestas ? FIESTAS.findIndex(([a, b]) => md >= a && md <= b) : -1;
       if (f >= 0) i *= g.fiestas[f];
-      if (g.lluvia && climaDe(l, fecha, zonas)?.lluvia_dia_mm >= 5) i *= g.lluvia[dia === 0 || dia === 6 ? 1 : 0];
+      // entre semana el clima casi no cambia los shoppings: no mejoró la cuenta
+      const m = l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
+      if (m) i *= factorClima(clima, m, climaDe(l, fecha, zonas), clave, hora);
     }
   }
   if (!Number.isFinite(i)) return nada;
@@ -93,14 +122,15 @@ export const textoGente = (l, texto) => (l.tipo === 'feria' || l.tipo === 'espec
 /** De dónde sale el color, en criollo. */
 export function origenGente(l) {
   const t = l.gente?.tipo;
-  if (t === 'feria') return 'Estimación por la hora y el tamaño de la feria, según los boletos de ómnibus.';
+  if (t === 'feria') return 'Estimación por la hora, el tamaño de la feria y la lluvia, según los boletos de ómnibus.';
+  if (t === 'prueba') return 'Estimación poco precisa, por la hora en que la gente sale a pasear, la lluvia y las nubes.';
   if (t === 'clima') return 'Estimación poco precisa, por la hora, el día y el clima.';
-  if (t) return `Estimación por los boletos de ómnibus, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
+  if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
 }
 
 /** Las ferias solo existen el día que van; un shopping o un museo se ve siempre, apagado si está cerrado. */
-export const seMuestra = (l, est) => (l.tipo === 'feria' || l.tipo === 'especial' ? est.va === true : true);
+export const seMuestra = (l, est) => (['feria', 'especial', 'evento'].includes(l.tipo) ? est.va === true : true);
 
 export function paraMapa(lugares, fecha, capas, datos) {
   const out = [];
@@ -108,9 +138,9 @@ export function paraMapa(lugares, fecha, capas, datos) {
     if (!capas[l.tipo]) continue;
     const e = estadoLugar(l, fecha);
     if (!seMuestra(l, e)) continue;
-    const lejos = l.tipo === 'especial' || l.tipo === 'shopping' || l.famosa ? 1 : 0; // se ven de lejos
+    const lejos = l.tipo === 'evento' || l.tipo === 'especial' || l.tipo === 'shopping' || l.famosa ? 1 : 0; // se ven de lejos
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: l.lugar },
-      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, nivel: 'g' + genteLugar(l, fecha, datos).nivel, lejos, prio: { especial: 0, shopping: 1, parque: 2, feria: 3, interes: 4 }[l.tipo] } });
+      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, nivel: 'g' + genteLugar(l, fecha, datos).nivel, lejos, prio: { evento: -1, especial: 0, shopping: 1, parque: 2, feria: 3, interes: 4 }[l.tipo] } });
   }
   return out;
 }
@@ -124,7 +154,8 @@ export function cercaDe(lugares, centro, fecha, datos, { radio = 1500, max = 5 }
     const e = estadoLugar(l, fecha);
     if (seMuestra(l, e)) out.push({ l, m, e, nivel: genteLugar(l, fecha, datos).nivel });
   }
-  return out.sort((a, b) => a.m - b.m).slice(0, max);
+  const ev = (x) => (x.l.tipo === 'evento' ? 0 : 1); // un evento grande va primero: puede llenar la zona
+  return out.sort((a, b) => ev(a) - ev(b) || a.m - b.m).slice(0, max);
 }
 
 /** Próximo día (desde `clave`, incluido) en que va una feria con fechas; null si ya terminó. */
@@ -144,10 +175,18 @@ export async function traerLugares() {
   return r.json();
 }
 
+/** Lo que resume la tarea de GitHub: eventos grandes y si la estimación de los parques ya pasó la prueba. Son extras. */
+export async function traerExtras() {
+  const pedir = async (n) => { try { const r = await fetch(`datos/${n}.json`, { signal: AbortSignal.timeout(20000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [ev, pa] = await Promise.all([pedir('eventos'), pedir('parques')]);
+  const valido = (e) => typeof e?.id === 'string' && typeof e.nombre === 'string' && Array.isArray(e.lugar) && e.lugar.every(Number.isFinite) && e.fechas && /^https:\/\//.test(e.url || 'https://');
+  return { eventos: (Array.isArray(ev?.eventos) ? ev.eventos : []).filter(valido).map((e) => ({ ...e, tipo: 'evento' })), aprobados: pa?.aprobado === true };
+}
+
 // ---- qué capas quiere ver cada uno ----
 const CLAVE = 'playas.capas';
 export function leerCapas() {
-  const c = { feria: true, especial: true, shopping: true, parque: true, interes: true };
+  const c = { feria: true, especial: true, evento: true, shopping: true, parque: true, interes: true };
   try { const g = JSON.parse(localStorage.getItem(CLAVE) || '{}'); for (const k of Object.keys(c)) if (typeof g[k] === 'boolean') c[k] = g[k]; } catch { /* sin almacenamiento */ }
   return c;
 }

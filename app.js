@@ -5,13 +5,14 @@ import { alturaSol, fase, FASE_TEXTO, luces, cuboUI, proximoCruce, UMBRAL_ATARDE
 import { Datos, climaA, ZONAS } from './datos.js';
 const ZONA_CORTA = { oeste: 'Oeste', rambla: 'Rambla', ciudad_costa: 'C. de la Costa', costa_oro: 'Costa de Oro' };
 import { Mapa } from './mapa.js';
-import { genteA, horaPico, reportar, GENTE_TEXTO } from './gente.js';
-import { ponerCodigo } from './directo/marcas.js';
+import { genteA, horaPico, reportar, sePuedeMarcarLugar, GENTE_TEXTO } from './gente.js';
+import { ponerCodigo, marcasLeidas } from './directo/marcas.js';
+import { CONFIG } from './config.js';
 import { Hoja } from './hoja.js';
 import { Lista } from './lista.js';
-import { cuerpoFicha, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
+import { cuerpoFicha, bloqueReporte, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
-import { TIPOS, traerLugares, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
+import { TIPOS, traerLugares, traerExtras, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
@@ -39,7 +40,9 @@ const S = {
   firmaDias: '',
   zonaVista: 'rambla',
   lugares: [],          // ferias, shoppings y lugares para visitar
-  curvaFerias: null,
+  curvaFerias: null, curvaPaseos: null, clima: null,
+  parquesAprobados: false, // la estimación de los parques en prueba ya se confirmó con marcas
+  marcando: false,      // el cartel abierto muestra los botones para marcar
   capas: leerCapas(),   // cuáles se ven
   cartel: null,         // id del lugar con el cartel abierto
 };
@@ -393,7 +396,7 @@ function pintarPie() {
         f.url ? h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.nombre) : f.nombre,
         h('span', null, f.ok === false ? ` · sin respuesta${t ? ' desde ' + hace(t) : ''}` : t ? ` · ${hace(t)}` : ''));
     })),
-    h('p', { clase: 'pie-c' }, 'Mapa: OpenFreeMap, OpenMapTiles y OpenStreetMap. Banderas, agua y ferias: Intendencia de Montevideo. Clima: Open-Meteo.'));
+    h('p', { clase: 'pie-c' }, 'Mapa: OpenFreeMap, OpenMapTiles y OpenStreetMap. Banderas, agua y ferias: Intendencia de Montevideo. Clima: Open-Meteo. Eventos: La Gestoría Cultural.'));
 }
 
 // ---------- lista ----------
@@ -479,29 +482,40 @@ R.encuadrar.addEventListener('click', () => { mapa.encuadrarCosta(); });
 
 // ---------- ferias, shoppings y lugares ----------
 /** Lo que hace falta para estimar la gente de un lugar. */
-const datosLugares = () => ({ zonas: datos.estado?.clima_zonas, curvaFerias: S.curvaFerias });
+const datosLugares = () => ({ zonas: datos.estado?.clima_zonas, curvaFerias: S.curvaFerias, curvaPaseos: S.curvaPaseos, clima: S.clima, parquesAprobados: S.parquesAprobados, marcas: marcasLeidas(), ahora: S.ahora });
 
 function pintarLugares() {
   mapa.setLugares(paraMapa(S.lugares, S.fecha, S.capas, datosLugares()));
   if (!R['panel-capas'].hidden) pintarPanelCapas();
   if (S.cartel) {
     const l = S.lugares.find((x) => x.id === S.cartel), nodo = document.querySelector('.cartel .cartel-c');
-    if (l && nodo) nodo.replaceWith(cuerpoCartel(l));
+    if (l && nodo && !nodo.querySelector('input:focus')) nodo.replaceWith(cuerpoCartel(l)); // sin cortar a quien escribe el código
   }
+}
+
+function botonMarcar(l) {
+  const b = h('button', { type: 'button', clase: 'boton chico cartel-m' }, miReporte(l.id)?.nivel ? 'Cambiar o borrar lo que marcaste' : '¿Estás ahí? Marcá cuánta gente hay');
+  b.addEventListener('click', () => { S.marcando = true; document.querySelector('.cartel .cartel-c')?.replaceWith(cuerpoCartel(l)); mapa.acomodar(); });
+  return b;
 }
 
 function cuerpoCartel(l) {
   const e = estadoLugar(l, S.fecha);
   const cuando = S.ahora ? '' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}: `;
-  const g = genteLugar(l, S.fecha, datosLugares()), sinHora = e.estado === 'cerrado';
+  const g = genteLugar(l, S.fecha, datosLugares()), sinHora = e.estado === 'cerrado' || l.tipo === 'evento';
+  const marcar = S.ahora && e.estado !== 'cerrado' && l.tipo !== 'evento' && sePuedeMarcarLugar();
   return h('div', { clase: 'cartel-c' },
     h('p', { clase: 'cartel-t' }, marcaLugar(l.tipo, { tam: 24, nivel: g.nivel }), h('strong', null, l.nombre)),
     sinHora ? null : h('p', { clase: 'cartel-g', dataset: { gente: g.nivel } }, marcaNivel('g' + g.nivel, { tam: 18 }), textoGente(l, GENTE_TEXTO[g.nivel])),
     e.texto ? h('p', { clase: 'cartel-e', dataset: { estado: e.estado } }, cuando + e.texto) : null,
-    l.detalle ? h('p', null, l.detalle) : null,
+    g.reporte ? h('p', { clase: 'cartel-h' }, `Lo marcó ${g.reporte.personas === 1 ? 'alguien' : g.reporte.personas + ' personas'} ahí, ${hace(new Date(g.reporte.hora))}.`) : null,
+    marcar && S.marcando ? bloqueReporte(l, { otroDia: false, miReporte: miReporte(l.id), alReportar, alCodigo }) : null,
+    l.detalle && !S.marcando ? h('p', null, l.detalle) : null,
+    l.tipo === 'evento' ? h('p', { clase: 'cartel-h' }, 'Puede juntar mucha gente y autos en la zona.') : null,
     l.cuando || l.tipo !== 'parque' ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
-    g.nivel ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
-    h('p', { clase: 'cartel-p' },
+    g.nivel && !g.reporte ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
+    marcar && !S.marcando ? botonMarcar(l) : null,
+    marcar && S.marcando ? null : h('p', { clase: 'cartel-p' },
       h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
       l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
         : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia de Montevideo' : 'OpenStreetMap'}`)));
@@ -511,6 +525,7 @@ function abrirLugar(id, { volar = false } = {}) {
   const l = S.lugares.find((x) => x.id === id);
   if (!l || !mapa.ok) return;
   cerrarPanelCapas();
+  S.marcando = false;
   if (volar) {
     if (!hoja.lateral && hoja.estado === 'completa') hoja.ir('media');
     mapa.relleno = relleno();
@@ -524,16 +539,16 @@ function abrirLugar(id, { volar = false } = {}) {
 function pintarPanelCapas() {
   const foco = R['panel-capas'].contains(document.activeElement) ? document.activeElement.dataset.capa : null;
   const cuantas = {};
-  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, shopping: true, parque: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
+  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, evento: true, shopping: true, parque: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
   const dia = S.otroDia ? diaEnCriollo(S.fecha) : 'hoy';
   const feriado = S.lugares.some((l) => l.tipo === 'feria' && diaDe(l, S.dia).dudoso);
   const vienen = especialesQueVienen(S.lugares, S.hoy);
   R['panel-capas'].replaceChildren(
     h('p', { clase: 'capas-t' }, 'Qué más ver en el mapa'),
     ...Object.entries(TIPOS).map(([k, t]) => {
-      const n = cuantas[k] || 0, deDia = k === 'feria' || k === 'especial';
+      const n = cuantas[k] || 0, deDia = k === 'feria' || k === 'especial' || k === 'evento';
       const b = h('button', { type: 'button', clase: 'capa', dataset: { capa: k }, 'aria-pressed': String(S.capas[k]) },
-        marcaLugar(k, { tam: 26 }), h('span', { clase: 'capa-n' }, t.nombre, h('small', null, deDia ? (n ? `${n} ${dia}${k === 'feria' && feriado ? '. Es feriado: puede que no estén' : ''}` : `ninguna ${dia}`) : String(n))), h('span', { clase: 'capa-si', 'aria-hidden': 'true' }));
+        marcaLugar(k, { tam: 26 }), h('span', { clase: 'capa-n' }, t.nombre, h('small', null, deDia ? (n ? `${n} ${dia}${k === 'feria' && feriado ? '. Es feriado: puede que no estén' : ''}` : `${k === 'evento' ? 'ninguno' : 'ninguna'} ${dia}`) : String(n))), h('span', { clase: 'capa-si', 'aria-hidden': 'true' }));
       b.addEventListener('click', () => { S.capas[k] = !S.capas[k]; guardarCapas(S.capas); pintarLugares(); });
       return b;
     }),
@@ -586,7 +601,7 @@ mapa.addEventListener('toca-lugar', (e) => { if (!S.elegir) abrirLugar(e.detail)
 async function cargarLugares(intento = 0) {
   try {
     const d = await traerLugares();
-    S.lugares = d.lugares; S.curvaFerias = d.curva_ferias;
+    S.lugares = d.lugares; S.curvaFerias = d.curva_ferias; S.curvaPaseos = d.curva_paseos; S.clima = d.clima;
   } catch {
     if (intento < 3) setTimeout(() => cargarLugares(intento + 1), 5000 * 3 ** intento); // sin esto la página sigue igual
     return;
@@ -597,6 +612,12 @@ async function cargarLugares(intento = 0) {
     const r = await fetch('geo/zonas.geojson', { signal: AbortSignal.timeout(20000) });
     if (r.ok) { mapa.setZonas((await r.json()).features); pintarLugares(); }
   } catch { /* sin contornos */ }
+  if (CONFIG.directo) {
+    const x = await traerExtras();
+    S.lugares = [...S.lugares, ...x.eventos]; S.parquesAprobados = x.aprobados;
+    pintarLugares();
+    if (S.sel) { S.firmaFicha = ''; pintarFicha(); }
+  }
 }
 
 // ---------- ficha ----------
@@ -616,13 +637,17 @@ function miReporte(id) {
   return m || null;
 }
 async function alReportar(id, nivel) {
+  const lugar = S.lugares.find((l) => l.id === id); // parque, shopping o feria: se guarda con su propia estimación
+  const original = lugar ? { indice: genteLugar(lugar, new Date(), datosLugares()).indice, demanda: null } : null;
+  const repintar = () => { if (lugar) { pintarLugares(); mapa.acomodar(); } else pintarFicha(); };
   const antes = miReporte(id);
   if (antes?.enviando) return;
   mios.set(id, { nivel: nivel || antes?.nivel, t: Date.now(), enviando: true });
-  pintarFicha();
+  repintar();
   try {
-    await reportar(id, nivel);
+    await reportar(id, nivel, original);
     if (nivel) mios.set(id, { nivel, t: Date.now() }); else mios.delete(id);
+    S.marcando = false;
     S.horaElegida = true;
     S.ahora = true; S.deAhora = false; S.dia = S.hoy; // lo marcado es de ahora: mostrarlo
     aplicarHora();
@@ -631,7 +656,7 @@ async function alReportar(id, nivel) {
   } catch (e) {
     mios.set(id, e.codigo ? { pideCodigo: true, equivocado: !!e.equivocado, quiso: nivel, t: Date.now() }
       : { nivel: antes && !antes.error ? antes.nivel : 0, t: Date.now(), error: true });
-    if (S.sel === id) pintarFicha();
+    if (lugar || S.sel === id) repintar();
   }
 }
 

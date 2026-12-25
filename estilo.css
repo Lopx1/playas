@@ -539,3 +539,9 @@ marca-nivel, .marca { display: block; }
 .cerca-b { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border: 0; background: none; color: inherit; text-align: left; }
 .cerca-n { flex: 1; display: grid; } .cerca small { font-size: .84rem; } .cerca-m { flex: none; font-size: .88rem; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 @media (max-height: 700px) and (orientation: portrait) { .cartel-o { display: none; } }
+.cartel-m { width: 100%; font-size: .86rem; padding: 0 10px; }
+.cartel .reporte { padding: 8px 0 0; border: 0; background: none; }
+.cartel .rep-t { font-size: .9rem; }
+.cartel .rep-b { min-height: 58px; }
+.cartel .rep-fila { gap: 5px; }
+.cartel .reporte { padding-bottom: 10px; gap: 8px; }

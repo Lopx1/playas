@@ -27,11 +27,15 @@ async function rpc(nombre, datos) {
   return r.json();
 }
 
+let ultimas = {};
+/** Las marcas de la última lectura, también las de parques, shoppings y ferias. */
+export const marcasLeidas = () => ultimas;
+
 /** { playa: [{ hora, nivel, quien, indice, demanda }] } */
 export async function leerMarcas() {
   const out = {};
   if (CONFIG.nube) for (const { playa, ...m } of await rpc('marcas_recientes', {})) (out[playa] ||= []).push(m);
-  return out;
+  return (ultimas = out);
 }
 
 /** Guarda la marca. Si el código no es el del grupo lo olvida y lanza un error con `codigo: true`. */

@@ -81,7 +81,7 @@ function bloqueGente(p, ctx) {
 }
 
 /** "¿Estás ahí?": lo que marca la gente corrige la estimación. */
-function bloqueReporte(p, ctx) {
+export function bloqueReporte(p, ctx) {
   if (ctx.otroDia || !sePuedeMarcar()) return null; // lo que se ve en la playa es de ahora
   const mio = ctx.miReporte;
   const botones = [1, 2, 3, 4].map((n) => {

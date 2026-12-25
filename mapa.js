@@ -250,6 +250,8 @@ export class Mapa extends EventTarget {
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) this.map.panBy([dx, dy], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260 });
   }
 
+  acomodar() { if (this.cartel) this._acomodarCartel(this.cartel); }
+
   cerrarCartel() { const c = this.cartel; this.cartel = null; c?.remove(); }
 
   // ---- datos ----

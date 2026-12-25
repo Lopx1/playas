@@ -28,14 +28,16 @@ function quienSoy() {
 }
 
 /** Publicada sin base de marcas no hay dónde guardarlas: no se muestra el botón. */
+/** En parques, shoppings y ferias solo se marca en la web publicada: el servidor de la PC guarda nada más playas. */
+export const sePuedeMarcarLugar = () => CONFIG.directo && !!CONFIG.nube;
 export const sePuedeMarcar = () => !CONFIG.directo || !!CONFIG.nube;
 
 /** Manda lo que se ve en la playa. nivel 1 a 4; 0 borra lo marcado recién. */
-export async function reportar(playa, nivel) {
+export async function reportar(playa, nivel, original = null) {
   if (CONFIG.nube) {
     if (!hayCodigo()) throw Object.assign(new Error('falta el código'), { codigo: true });
     const { originalDe } = await import('./directo/fuentes.js');
-    return mandarMarca(playa, nivel, quienSoy(), originalDe(playa));
+    return mandarMarca(playa, nivel, quienSoy(), original || originalDe(playa));
   }
   const r = await fetch('api/reporte', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
