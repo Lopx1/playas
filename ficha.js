@@ -1,7 +1,7 @@
 // Ficha de playa: todo se arma con nodos de texto (nada de innerHTML con datos de la API).
 import { genteA, GENTE_TEXTO, sePuedeMarcar } from './gente.js';
-import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, numeroDia, diaEnCriollo, indiceHoras } from './util.js';
-import { icono, marcaNivel, bandera, lampara, BANDERA_TEXTO } from './iconos.js';
+import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, numeroDia, diaEnCriollo, indiceHoras, kmTexto } from './util.js';
+import { icono, marcaNivel, marcaLugar, bandera, lampara, BANDERA_TEXTO } from './iconos.js';
 import { climaA, horasDe, ZONAS } from './datos.js';
 import { alturaSol, cuboUI, FASE_TEXTO, fase } from './sol.js';
 import { LUZ_TEXTO } from './lista.js';
@@ -258,6 +258,19 @@ function servicios(p) {
     })));
 }
 
+/** Ferias, shoppings y lugares a menos de 1,5 km, con lo que pasa a la hora elegida. */
+function cerca(ctx) {
+  if (!ctx.cerca?.length) return null;
+  return seccion('Cerca de la playa', ctx.ahora ? null : `${etiquetaDia(ctx.fecha)} ${hhmm(ctx.fecha)}`,
+    h('ul', { clase: 'cerca' }, ...ctx.cerca.map(({ l, m, e }) => {
+      const dentro = [marcaLugar(l.tipo, { tam: 28 }), h('span', { clase: 'cerca-n' }, h('strong', null, l.nombre), h('small', { dataset: { estado: e.estado } }, e.texto || l.cuando || 'Sin horario')), h('span', { clase: 'cerca-m' }, kmTexto(m))];
+      if (!ctx.abrirLugar) return h('li', null, h('div', { clase: 'cerca-b' }, ...dentro));
+      const b = h('button', { type: 'button', clase: 'cerca-b' }, ...dentro);
+      b.addEventListener('click', () => ctx.abrirLugar(l.id));
+      return h('li', null, b);
+    })));
+}
+
 /** Arma el cuerpo de la ficha. ctx: { estado, fecha, ahora, irAHora } */
 export function cuerpoFicha(p, ctx) {
   const dest = `https://www.google.com/maps/dir/?api=1&destination=${p.centro[1]},${p.centro[0]}`;
@@ -268,5 +281,5 @@ export function cuerpoFicha(p, ctx) {
     h('div', { clase: 'acciones' },
       h('a', { clase: 'boton primario', href: dest, target: '_blank', rel: 'noopener noreferrer' }, icono('ruta', { tam: 20 }), 'Cómo llegar'),
       h('button', { type: 'button', clase: 'boton', dataset: { accion: 'volver' } }, icono('atras', { tam: 18 }), 'Volver')),
-    ctx.otroDia ? null : banderas(p, ctx), tiraClima(p, ctx), agua(p, ctx), luz(p, ctx), servicios(p));
+    ctx.otroDia ? null : banderas(p, ctx), tiraClima(p, ctx), agua(p, ctx), luz(p, ctx), servicios(p), cerca(ctx));
 }

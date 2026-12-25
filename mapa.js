@@ -3,7 +3,7 @@
 import * as ml from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { paletaMapa, coloresNivel, SODIO, mezclaHex } from './paleta.js';
 import { luces, cuboUI } from './sol.js';
-import { pintarMarca } from './iconos.js';
+import { pintarMarca, pintarLugar } from './iconos.js';
 
 const LIMITES = [[-56.56, -35.03], [-55.68, -34.66]]; // de Punta Espinillo a Villa Argentina, con aire
 const VISTA_INICIAL = [[-56.19, -34.945], [-55.9, -34.825]]; // de Ramírez a El Pinar
@@ -11,6 +11,7 @@ const NOMBRE = ['coalesce', ['get', 'name:es'], ['get', 'name']];
 const SOLO_POLI = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
 const SOLO_LINEA = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false];
 const ZOOM_AVISOS = 11.6;
+const ZOOM_FERIAS = 11.8; // las ferias de barrio son muchas: recién al acercarse
 const VACIO = { type: 'FeatureCollection', features: [] };
 
 const ATRIBUCION = [
@@ -29,6 +30,7 @@ function estilo() {
       rambla: { type: 'geojson', data: 'geo/rambla.geojson' },
       faroles: { type: 'geojson', data: 'geo/faroles.geojson' },
       marcas: { type: 'geojson', data: VACIO },
+      lugares: { type: 'geojson', data: VACIO },
       yo: { type: 'geojson', data: VACIO },
     },
     layers: [
@@ -56,6 +58,13 @@ function estilo() {
       { id: 'calle-nombre', type: 'symbol', source: 'om', 'source-layer': 'transportation_name', minzoom: 13, filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], layout: { 'symbol-placement': 'line', 'text-field': NOMBRE, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 13], 'text-max-angle': 30 }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.4 } },
       { id: 'barrio-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 10.5, maxzoom: 16, filter: ['match', ['get', 'class'], ['suburb', 'neighbourhood', 'quarter', 'hamlet', 'isolated_dwelling'], true, false], layout: { 'text-field': ['upcase', NOMBRE], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 13], 'text-letter-spacing': 0.14, 'text-max-width': 7, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#7a6f52', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.2, 'text-opacity': 0.92 } },
       { id: 'ciudad-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 7, filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': NOMBRE, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11, 12, 16], 'text-max-width': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.6 } },
+      // ferias, shoppings y lugares: debajo de las playas, que son lo principal
+      ...[['lugares-barrio', ZOOM_FERIAS, ['==', ['get', 'lejos'], 0]], ['lugares', 9.4, ['==', ['get', 'lejos'], 1]]].map(([id, minzoom, filter]) => ({
+        id, type: 'symbol', source: 'lugares', minzoom, filter,
+        layout: { 'icon-image': ['concat', 'lugar-', ['get', 'tipo']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.62, 12, 0.8, 15, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 13, true], 'icon-padding': 1, 'symbol-sort-key': ['get', 'prio'],
+          'text-field': ['step', ['zoom'], '', id === 'lugares' ? 12.5 : 14, ['get', 'nombre']], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 9, 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1.15, 'text-optional': true },
+        paint: { 'icon-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.42, 1], 'text-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.6, 1], 'text-color': '#26241c', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.5 },
+      })),
       // marcadores de playas
       { id: 'sel-anillo', type: 'circle', source: 'marcas', filter: ['==', ['get', 'sel'], 1], paint: { 'circle-radius': 22, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3, 'circle-stroke-color': '#26241c' } },
       { id: 'marcas', type: 'symbol', source: 'marcas', layout: { 'icon-image': ['concat', 'nivel-', ['get', 'nivel']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'sel'], 1], 0.7, 0.5], 11, ['case', ['==', ['get', 'sel'], 1], 0.9, 0.62], 13, ['case', ['==', ['get', 'sel'], 1], 1.1, 0.85], 15, ['case', ['==', ['get', 'sel'], 1], 1.25, 1]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'prio'] }, paint: {} },
@@ -123,6 +132,7 @@ export class Mapa extends EventTarget {
       this._pintarIconos(true);
       this._aplicar(true);
       if (this.playas.length) this._datos();
+      if (this.lugares) this._datosLugares();
       this.dispatchEvent(new Event('listo'));
     });
     m.on('idle', () => {
@@ -155,16 +165,78 @@ export class Mapa extends EventTarget {
 
   _buscar(punto) {
     const r = 14;
-    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['avisos', 'marcas', 'nombres', 'arena', 'arena-borde'] });
+    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['avisos', 'marcas', 'lugares', 'lugares-barrio', 'nombres', 'arena', 'arena-borde'] });
   }
 
   _clic(e) {
     const hit = this._buscar(e.point);
-    const f = hit.find((x) => x.layer.id === 'marcas' || x.layer.id === 'avisos') || hit.find((x) => x.layer.id === 'nombres') || hit[0];
+    const playa = hit.find((x) => x.layer.id === 'marcas' || x.layer.id === 'avisos');
+    const lugar = this._masCerca(hit.filter((x) => x.source === 'lugares'), e.point);
+    if (lugar && (!playa || this._lejos(lugar, e.point) < this._lejos(playa, e.point))) {
+      this.dispatchEvent(new CustomEvent('toca-lugar', { detail: String(lugar.properties.id) }));
+      return;
+    }
+    const f = playa || hit.find((x) => x.layer.id === 'nombres') || hit[0];
     const id = f && (f.properties.id || f.id);
     if (id) this.dispatchEvent(new CustomEvent('toca-playa', { detail: String(id) }));
     else this.dispatchEvent(new CustomEvent('toca-mapa', { detail: [e.lngLat.lng, e.lngLat.lat] }));
   }
+
+  _lejos(f, punto) {
+    const p = this.map.project(f.geometry.coordinates);
+    return Math.hypot(p.x - punto.x, p.y - punto.y);
+  }
+
+  _masCerca(fs, punto) {
+    return fs.reduce((m, f) => (!m || this._lejos(f, punto) < this._lejos(m, punto) ? f : m), null);
+  }
+
+  // ---- ferias, shoppings y lugares ----
+  /** Features ya armados por lugares.js para el día y la hora elegidos. */
+  setLugares(features) {
+    const clave = features.map((f) => f.properties.id + f.properties.cerrado).join();
+    if (clave === this._claveLugares) return;
+    this._claveLugares = clave;
+    this.lugares = features;
+    if (this.listo) this._datosLugares();
+  }
+
+  _datosLugares() {
+    this.map.getSource('lugares')?.setData({ type: 'FeatureCollection', features: this.lugares || [] });
+  }
+
+  /** Cartel de un lugar. `nodo` ya viene armado con nodos de texto. */
+  abrirCartel(lonlat, nodo, alCerrar) {
+    if (!this.map) return;
+    this.cerrarCartel();
+    const c = new ml.Popup({ maxWidth: '316px', offset: 14, className: 'cartel', closeButton: false, focusAfterOpen: false, anchor: 'bottom' }).setLngLat(lonlat).setDOMContent(nodo).addTo(this.map);
+    this.cartel = c;
+    this._acomodarCartel(c);
+    c.on('close', () => { if (this.cartel === c) this.cartel = null; alCerrar?.(); });
+  }
+
+  /** Espera a que el mapa quede quieto (la hoja puede cambiar de alto en pleno vuelo) y recién ahí acomoda. */
+  _acomodarCartel(c, intentos = 25) {
+    setTimeout(() => {
+      if (this.cartel !== c || intentos <= 0) return;
+      if (this.map.isMoving() || this.vuelo) this._acomodarCartel(c, intentos - 1);
+      else this._mostrarCartel(c);
+    }, 120);
+  }
+
+  /** Corre el mapa lo justo para que el cartel no quede debajo de la leyenda, los botones ni la hoja. */
+  _mostrarCartel(c) {
+    const r = c.getElement()?.getBoundingClientRect(), caja = this.el.getBoundingClientRect(), rel = this._relleno();
+    if (!r) return;
+    const arriba = Math.max(caja.top + 12, ...[...document.querySelectorAll('.leyenda:not([hidden])')].map((x) => x.getBoundingClientRect().bottom + 8));
+    const abajo = caja.bottom - rel.bottom - 34; // deja a la vista el ícono al que apunta
+    const izq = caja.left + rel.left + 10, der = caja.right - 10;
+    const dy = r.top < arriba ? r.top - arriba : r.bottom > abajo ? Math.min(r.bottom - abajo, r.top - arriba) : 0;
+    const dx = r.left < izq ? r.left - izq : r.right > der ? r.right - der : 0;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) this.map.panBy([dx, dy], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260 });
+  }
+
+  cerrarCartel() { const c = this.cartel; this.cartel = null; c?.remove(); }
 
   // ---- datos ----
   /** Map id -> nivel de gente (0 a 4) a la hora elegida. Solo redibuja si algo cambió. */
@@ -237,6 +309,11 @@ export class Mapa extends EventTarget {
       if (m.hasImage(id)) m.removeImage(id);
       m.addImage(id, img, { pixelRatio: 2 });
     }
+    for (const [tipo, claro, oscuro] of [['feria', '#6b4a9c', '#b79be6'], ['especial', '#b3246f', '#ff8cc3'], ['shopping', '#2c5f94', '#8dbdf0'], ['interes', '#5c5744', '#cfc7ae']]) {
+      const id = 'lugar-' + tipo;
+      if (m.hasImage(id)) m.removeImage(id);
+      m.addImage(id, pintarLugar(tipo, { relleno: noche ? oscuro : claro, signo: noche ? '#14100a' : '#ffffff', borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
+    }
     for (const [n, relleno, signoN] of [['precaucion', '#f1c40f', '#2e2400'], ['no', noche ? '#f06a57' : '#d1412f', noche ? '#2e0700' : '#ffffff']]) {
       const id = 'banio-' + n;
       if (m.hasImage(id)) m.removeImage(id);
@@ -278,6 +355,7 @@ export class Mapa extends EventTarget {
     pp('barrio-nombre', 'text-halo-color', p.halo);
     pp('ciudad-nombre', 'text-color', p.texto);
     pp('ciudad-nombre', 'text-halo-color', p.halo);
+    for (const id of ['lugares', 'lugares-barrio']) { pp(id, 'text-color', p.texto); pp(id, 'text-halo-color', p.halo); }
     pp('nombres', 'text-color', p.texto);
     pp('nombres', 'text-halo-color', p.halo);
     pp('sel-anillo', 'circle-stroke-color', p.texto);

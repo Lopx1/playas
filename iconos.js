@@ -22,6 +22,7 @@ const T = {
   ducha: [['path', { d: 'M4.5 20.5V9a5 5 0 0 1 9.6-2l4.4 2.2' }], ['path', { d: 'M10.5 13v1.6M14 13.6v1.6M17.5 13v1.6M12 17.4V19M15.5 17.6v1.6M9 17.4V19' }]],
   grifo: [['path', { d: 'M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z' }]],
   estacionar: [['path', { d: 'M5 3.5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z' }], ['path', { d: 'M9.6 17V7.8h3.5a2.9 2.9 0 0 1 0 5.8H9.6' }]],
+  capas: [['path', { d: 'M12 3.5 3 8.500l9 5 9-5zM4 12.500l8 4.500 8-4.500M4 16.500l8 4.500 8-4.500' }]],
   info: [['circle', { cx: 12, cy: 12, r: 9.5 }], ['path', { d: 'M12 11v6M12 7.4v.1' }]],
   sinred: [['path', { d: 'M3 9a14 14 0 0 1 3-2M8 12.5a8 8 0 0 1 4-1.5M12 18.5v.1M3 3l18 18M17 12.2a8 8 0 0 0-2.2-1.2M21 9a14 14 0 0 0-8-3' }]],
   agua: [['path', { d: 'M3 10c2.2 0 2.2-1.6 4.5-1.6S9.8 10 12 10s2.2-1.6 4.5-1.6S18.8 10 21 10M3 15c2.2 0 2.2-1.6 4.5-1.6S9.8 15 12 15s2.2-1.6 4.5-1.6S18.8 15 21 15' }]],
@@ -43,6 +44,36 @@ export const NIVEL = {
   no: { forma: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z', signo: 'M8.600 8.600l6.800 6.800M15.400 8.600l-6.800 6.800', nombre: 'cruz' },
   sin_dato: { forma: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', signo: 'M8 12h8', nombre: 'raya' },
 };
+
+// Lugares: cuadrados, para que no se confundan con las playas, que son redondas. Toldo, estrella, bolsa y banderín.
+export const LUGAR = {
+  feria: 'M6.500 11.500V17.500h11V11.500M5.500 7h13l1 3.200c0 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0z',
+  especial: 'M12 5.600l1.900 4.100 4.500.5-3.300 3 .9 4.400-4-2.200-4 2.200.9-4.400-3.300-3 4.500-.5z',
+  shopping: 'M7 9.500h10l.8 8.300H6.200zM9.300 9.300V8.200a2.700 2.700 0 0 1 5.400 0v1.100',
+  interes: 'M8 18.500V5.800M8 6.300h8.800l-2.300 3 2.300 3H8',
+};
+const CUADRO = 'M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z';
+
+/** Ícono de un lugar como SVG (para la ficha, el cartel y el panel). */
+export function marcaLugar(tipo, { tam = 24 } = {}) {
+  const svg = crear('svg', { viewBox: '0 0 24 24', width: tam, height: tam, 'aria-hidden': 'true', focusable: 'false', class: `marca-lugar lugar-${tipo}` });
+  svg.append(crear('path', { d: CUADRO, class: 'lugar-forma' }), crear('path', { d: LUGAR[tipo] || LUGAR.interes, class: 'lugar-signo' }));
+  return svg;
+}
+
+/** El mismo ícono en un canvas, para el mapa. */
+export function pintarLugar(tipo, { px = 24, ratio = 2, relleno, signo, borde } = {}) {
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.round(px * ratio);
+  const g = c.getContext('2d');
+  g.scale((px * ratio) / 24, (px * ratio) / 24);
+  const forma = new Path2D(CUADRO);
+  g.lineJoin = g.lineCap = 'round';
+  g.lineWidth = 2.6; g.strokeStyle = borde; g.stroke(forma);
+  g.fillStyle = relleno; g.fill(forma);
+  g.lineWidth = 1.7; g.strokeStyle = signo; g.stroke(new Path2D(LUGAR[tipo] || LUGAR.interes));
+  return g.getImageData(0, 0, c.width, c.height);
+}
 
 export const NIVEL_TEXTO = { si: 'apta', precaucion: 'con cuidado', no: 'no apta', sin_dato: 'sin dato' };
 

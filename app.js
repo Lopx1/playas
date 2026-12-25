@@ -1,6 +1,6 @@
 // Pegamento: hora, estado, mapa, hoja, lista y ficha.
 import { h, hhmm, etiquetaDia, n0, redondeo, hace, vaciar, parseFecha, reducirMovimiento, metros, claveDiaMs, numeroDeClave, fechaDeClave, minutoDelDia, diaEnCriollo } from './util.js';
-import { icono, marcaNivel } from './iconos.js';
+import { icono, marcaNivel, marcaLugar } from './iconos.js';
 import { alturaSol, fase, FASE_TEXTO, luces, cuboUI, proximoCruce, UMBRAL_ATARDECE, UMBRAL_OSCURECE } from './sol.js';
 import { Datos, climaA, ZONAS } from './datos.js';
 const ZONA_CORTA = { oeste: 'Oeste', rambla: 'Rambla', ciudad_costa: 'C. de la Costa', costa_oro: 'Costa de Oro' };
@@ -11,10 +11,11 @@ import { Hoja } from './hoja.js';
 import { Lista } from './lista.js';
 import { cuerpoFicha, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
+import { TIPOS, traerLugares, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
-for (const id of ['mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
+for (const id of ['mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'capas', 'panel-capas', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
 
 const S = {
   ahora: true,          // se mira el momento actual (el control en su primer punto, hoy)
@@ -37,6 +38,9 @@ const S = {
   diaFicha: '',
   firmaDias: '',
   zonaVista: 'rambla',
+  lugares: [],          // ferias, shoppings y lugares para visitar
+  capas: leerCapas(),   // cuáles se ven
+  cartel: null,         // id del lugar con el cartel abierto
 };
 
 const datos = new Datos();
@@ -53,6 +57,7 @@ R['ficha-volver'].append(icono('atras', { tam: 22 }));
 $('leyenda-banio').append(...[['precaucion', 'Mejor no bañarse'], ['no', 'No bañarse']].map(([n, t]) => h('li', { dataset: { nivel: n } }, marcaNivel(n, { tam: 16 }), t)));
 $('leyenda').append(...['Vacía', 'Poca', 'Bastante', 'Mucha'].map((t, i) => h('li', null, marcaNivel('g' + (i + 1), { tam: 16 }), t)));
 R.encuadrar.append(icono('encuadrar', { tam: 22 }));
+R.capas.append(icono('capas', { tam: 24 }));
 for (let i = 0; i < 7; i++) R.esqueleto.append(h('li', { clase: 'fila esq' }, h('span', { clase: 'esq-a' }), h('span', { clase: 'esq-b' }), h('span', { clase: 'esq-c' })));
 
 // ---------- hora y luz ----------
@@ -147,6 +152,7 @@ function aplicarHora() {
   pintarFiltroApta();
   pintarLeyendaBanio();
   pintarGente();
+  pintarLugares();
   pintarFrase();
   pintarClima();
   pintarLista();
@@ -386,7 +392,7 @@ function pintarPie() {
         f.url ? h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.nombre) : f.nombre,
         h('span', null, f.ok === false ? ` · sin respuesta${t ? ' desde ' + hace(t) : ''}` : t ? ` · ${hace(t)}` : ''));
     })),
-    h('p', { clase: 'pie-c' }, 'Mapa: OpenFreeMap, OpenMapTiles y OpenStreetMap. Banderas y agua: Intendencia de Montevideo. Clima: Open-Meteo.'));
+    h('p', { clase: 'pie-c' }, 'Mapa: OpenFreeMap, OpenMapTiles y OpenStreetMap. Banderas, agua y ferias: Intendencia de Montevideo. Clima: Open-Meteo.'));
 }
 
 // ---------- lista ----------
@@ -470,6 +476,115 @@ R['elegir-cancelar'].addEventListener('click', cancelarElegir);
 R.reintentar.addEventListener('click', () => { datos.cargando = true; pintarFrase(); pintarLista(); datos.pedir(); });
 R.encuadrar.addEventListener('click', () => { mapa.encuadrarCosta(); });
 
+// ---------- ferias, shoppings y lugares ----------
+function pintarLugares() {
+  mapa.setLugares(paraMapa(S.lugares, S.fecha, S.capas));
+  if (!R['panel-capas'].hidden) pintarPanelCapas();
+  if (S.cartel) {
+    const l = S.lugares.find((x) => x.id === S.cartel), nodo = document.querySelector('.cartel .cartel-c');
+    if (l && nodo) nodo.replaceWith(cuerpoCartel(l));
+  }
+}
+
+function cuerpoCartel(l) {
+  const e = estadoLugar(l, S.fecha);
+  const cuando = S.ahora ? '' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}: `;
+  return h('div', { clase: 'cartel-c' },
+    h('p', { clase: 'cartel-t' }, marcaLugar(l.tipo, { tam: 22 }), h('strong', null, l.nombre)),
+    e.texto ? h('p', { clase: 'cartel-e', dataset: { estado: e.estado } }, cuando + e.texto) : null,
+    l.detalle ? h('p', null, l.detalle) : null,
+    h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.'),
+    h('p', { clase: 'cartel-p' },
+      h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
+      l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
+        : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia de Montevideo' : 'OpenStreetMap'}`)));
+}
+
+function abrirLugar(id, { volar = false } = {}) {
+  const l = S.lugares.find((x) => x.id === id);
+  if (!l || !mapa.ok) return;
+  cerrarPanelCapas();
+  if (volar) {
+    if (!hoja.lateral && hoja.estado === 'completa') hoja.ir('media');
+    mapa.relleno = relleno();
+    mapa.volarA(l.lugar, { zoom: 14.6, rapido: reducido() });
+  }
+  mapa.abrirCartel(l.lugar, cuerpoCartel(l), () => { if (S.cartel === id) S.cartel = null; });
+  S.cartel = id;
+  lista.anunciar(`${l.nombre}. ${estadoLugar(l, S.fecha).texto}`);
+}
+
+function pintarPanelCapas() {
+  const foco = R['panel-capas'].contains(document.activeElement) ? document.activeElement.dataset.capa : null;
+  const cuantas = {};
+  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, shopping: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
+  const dia = S.otroDia ? diaEnCriollo(S.fecha) : 'hoy';
+  const feriado = S.lugares.some((l) => l.tipo === 'feria' && diaDe(l, S.dia).dudoso);
+  const vienen = especialesQueVienen(S.lugares, S.hoy);
+  R['panel-capas'].replaceChildren(
+    h('p', { clase: 'capas-t' }, 'Qué más ver en el mapa'),
+    ...Object.entries(TIPOS).map(([k, t]) => {
+      const n = cuantas[k] || 0, deDia = k === 'feria' || k === 'especial';
+      const b = h('button', { type: 'button', clase: 'capa', dataset: { capa: k }, 'aria-pressed': String(S.capas[k]) },
+        marcaLugar(k, { tam: 26 }), h('span', { clase: 'capa-n' }, t.nombre, h('small', null, deDia ? (n ? `${n} ${dia}${k === 'feria' && feriado ? '. Es feriado: puede que no estén' : ''}` : `ninguna ${dia}`) : String(n))), h('span', { clase: 'capa-si', 'aria-hidden': 'true' }));
+      b.addEventListener('click', () => { S.capas[k] = !S.capas[k]; guardarCapas(S.capas); pintarLugares(); });
+      return b;
+    }),
+    h('p', { clase: 'capas-nota' }, 'Las ferias de barrio y los lugares aparecen al acercar el mapa. Los apagados están cerrados a esa hora.'),
+    vienen.length ? h('p', { clase: 'capas-t' }, 'Próximas ferias especiales') : null,
+    ...vienen.map(({ l, dia: d }) => {
+      const b = h('button', { type: 'button', clase: 'viene', dataset: { capa: l.id } }, h('strong', null, l.nombre), h('small', null, l.cuando));
+      b.addEventListener('click', () => irAEspecial(l, d));
+      return b;
+    }));
+  if (foco) R['panel-capas'].querySelector(`[data-capa="${foco}"]`)?.focus({ preventScroll: true });
+}
+
+/** Lleva el mapa al lugar y, si el día está entre los que se ofrecen, también el reloj a cuando abre. */
+function irAEspecial(l, dia) {
+  if (!S.capas.especial) { S.capas.especial = true; guardarCapas(S.capas); }
+  if (S.sel) cerrarFicha();
+  if (diasOfrecidos().includes(dia) && !(estadoLugar(l, S.fecha).estado === 'abierto')) {
+    const abre = fechaDeClave(dia, l.fechas[dia]?.[0] ?? 720);
+    if (abre > new Date()) irAHora(abre);
+  }
+  abrirLugar(l.id, { volar: true });
+}
+
+/** En el celu el panel termina donde empieza la hoja. */
+function medirPanelCapas() {
+  const p = R['panel-capas'];
+  if (p.hidden) return;
+  p.style.maxHeight = hoja.lateral ? '' : `${Math.max(180, Math.round(innerHeight - hoja.visible - p.offsetTop - 10))}px`;
+}
+hoja.addEventListener('medido', medirPanelCapas);
+hoja.addEventListener('cambio', medirPanelCapas);
+
+function cerrarPanelCapas() { R['panel-capas'].hidden = true; R.capas.setAttribute('aria-expanded', 'false'); }
+R.capas.addEventListener('click', () => {
+  const abrir = R['panel-capas'].hidden;
+  if (!abrir) { cerrarPanelCapas(); return; }
+  mapa.cerrarCartel();
+  if (!hoja.lateral && hoja.estado !== 'asomada') hoja.ir('asomada');
+  R['panel-capas'].hidden = false;
+  R.capas.setAttribute('aria-expanded', 'true');
+  pintarPanelCapas();
+  medirPanelCapas();
+});
+addEventListener('pointerdown', (e) => {
+  if (!R['panel-capas'].hidden && e.target instanceof Element && !e.target.closest('#panel-capas, #capas')) cerrarPanelCapas();
+});
+mapa.addEventListener('toca-lugar', (e) => { if (!S.elegir) abrirLugar(e.detail); });
+
+async function cargarLugares(intento = 0) {
+  try { S.lugares = await traerLugares(); } catch {
+    if (intento < 3) setTimeout(() => cargarLugares(intento + 1), 5000 * 3 ** intento); // sin esto la página sigue igual
+    return;
+  }
+  pintarLugares();
+  if (S.sel) { S.firmaFicha = ''; pintarFicha(); }
+}
+
 // ---------- ficha ----------
 function relleno() {
   if (hoja.lateral) {
@@ -535,7 +650,8 @@ function pintarFicha() {
   const prevTira = tira && S.diaFicha === S.dia ? tira.scrollLeft : null; // al cambiar de día la tira arranca en la hora elegida
   S.diaFicha = S.dia;
   const foco = document.activeElement && R['panel-ficha'].contains(document.activeElement) ? (document.activeElement.dataset.accion || document.activeElement.className) : null;
-  const cuerpo = cuerpoFicha(p, { estado: datos.estado, fecha: S.fecha, ahora: S.ahora, otroDia: S.otroDia, dias: S.dias, irAHora, miReporte: miReporte(p.id), alReportar, alCodigo });
+  const cuerpo = cuerpoFicha(p, { estado: datos.estado, fecha: S.fecha, ahora: S.ahora, otroDia: S.otroDia, dias: S.dias, irAHora, miReporte: miReporte(p.id), alReportar, alCodigo,
+    cerca: cercaDe(S.lugares, p.centro, S.fecha), abrirLugar: mapa.ok ? (id) => abrirLugar(id, { volar: true }) : null });
   R['panel-ficha'].replaceChildren(cuerpo);
   cuerpo.querySelector('[data-accion="volver"]').addEventListener('click', cerrarFicha);
   R.scroll.scrollTop = prevScroll;
@@ -621,6 +737,8 @@ R['ficha-volver'].addEventListener('click', () => cerrarFicha());
 
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (!R['panel-capas'].hidden) { cerrarPanelCapas(); R.capas.focus(); return; }
+  if (S.cartel) { mapa.cerrarCartel(); return; }
   if (S.elegir) { cancelarElegir(); return; }
   if (S.sel) { cerrarFicha(); return; }
   if (hoja.estado !== 'asomada' && !hoja.lateral) hoja.ir('asomada');
@@ -634,7 +752,8 @@ mapa.addEventListener('mueve-fin', () => { if (!S.sel) pintarClima(); });
 mapa.addEventListener('falla', (e) => {
   R['mapa-falla'].hidden = false;
   R['mapa-falla-texto'].textContent = e.detail === 'webgl' ? 'El mapa no se puede dibujar en este navegador. La lista de playas sigue funcionando.' : 'Se cortó el dibujo del mapa. Recargá la página; la lista sigue funcionando.';
-  R.encuadrar.hidden = true;
+  R.encuadrar.hidden = R.capas.hidden = true;
+  cerrarPanelCapas();
   document.documentElement.dataset.sinMapa = 'si';
   pintarUbic();
 });
@@ -682,6 +801,7 @@ mapa.iniciar();
 aplicarHora();
 pintarCielo();
 datos.arrancar();
+cargarLugares();
 if (datos.estado) alCambiarDatos();
 // Cada minuto: si pasó la medianoche o cambió el primer punto del control, se rearma todo (un día elegido que quedó atrás vuelve a "Ahora").
 let marcaReloj = '';
@@ -695,4 +815,4 @@ setInterval(() => { if (document.visibilityState === 'visible') revisarReloj(); 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aplicarHora(); });
 
 // ganchos para pruebas (no se usan en la página)
-window.__playas = { S, mapa, hoja, datos, abrirFicha, cerrarFicha, irAHora, elegirDia, diasOfrecidos };
+window.__playas = { S, mapa, hoja, datos, abrirFicha, cerrarFicha, irAHora, elegirDia, diasOfrecidos, abrirLugar };
