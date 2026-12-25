@@ -78,13 +78,14 @@ export function factorClima(clima, tipo, h, clave, hora) {
  * Gente en un lugar: { nivel 0 a 4, indice, reporte }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de
  * ese mismo lugar y tipo de día en un verano común, así que no sirve para comparar un lugar con otro.
  * Lo que marcó alguien hace menos de 90 minutos le gana a la estimación (solo mirando "ahora").
- * Los parques en prueba llevan índice pero nivel 0, hasta que las marcas confirmen la cuenta (datos/parques.json).
+ * `pocoPrecisa`: la cuenta no está medida en ese lugar. En los parques en prueba se saca cuando las marcas la confirman.
  */
 export function genteLugar(l, fecha, datos = {}) {
   const est = estimarLugar(l, fecha, datos);
   const rep = datos.ahora ? reporteVigente(datos.marcas?.[l.id] || [], +fecha) : null;
-  if (rep) return { nivel: rep.nivel, indice: est.indice, reporte: rep };
-  return { ...est, nivel: l.gente?.tipo === 'prueba' && !datos.parquesAprobados ? 0 : est.nivel, reporte: null };
+  if (rep) return { nivel: rep.nivel, indice: est.indice, reporte: rep, pocoPrecisa: false };
+  const t = l.gente?.tipo;
+  return { ...est, reporte: null, pocoPrecisa: est.nivel > 0 && (t === 'clima' || (t === 'prueba' && !datos.parquesAprobados)) };
 }
 
 function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {}) {
@@ -123,8 +124,8 @@ export const textoGente = (l, texto) => (l.tipo === 'feria' || l.tipo === 'espec
 export function origenGente(l) {
   const t = l.gente?.tipo;
   if (t === 'feria') return 'Estimación por la hora, el tamaño de la feria y la lluvia, según los boletos de ómnibus.';
-  if (t === 'prueba') return 'Estimación poco precisa, por la hora en que la gente sale a pasear, la lluvia y las nubes.';
-  if (t === 'clima') return 'Estimación poco precisa, por la hora, el día y el clima.';
+  if (t === 'prueba') return 'Estimación por la hora en que la gente sale a pasear, la lluvia y las nubes.';
+  if (t === 'clima') return 'Estimación por la hora, el día y el clima.';
   if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
 }
@@ -152,7 +153,7 @@ export function cercaDe(lugares, centro, fecha, datos, { radio = 1500, max = 5 }
     const m = metros(centro, l.lugar);
     if (m > radio) continue;
     const e = estadoLugar(l, fecha);
-    if (seMuestra(l, e)) out.push({ l, m, e, nivel: genteLugar(l, fecha, datos).nivel });
+    if (seMuestra(l, e)) { const g = genteLugar(l, fecha, datos); out.push({ l, m, e, nivel: g.nivel, pocoPrecisa: g.pocoPrecisa }); }
   }
   const ev = (x) => (x.l.tipo === 'evento' ? 0 : 1); // un evento grande va primero: puede llenar la zona
   return out.sort((a, b) => ev(a) - ev(b) || a.m - b.m).slice(0, max);

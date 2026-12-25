@@ -263,8 +263,8 @@ function servicios(p) {
 function cerca(ctx) {
   if (!ctx.cerca?.length) return null;
   return seccion('Cerca de la playa', ctx.ahora ? null : `${etiquetaDia(ctx.fecha)} ${hhmm(ctx.fecha)}`,
-    h('ul', { clase: 'cerca' }, ...ctx.cerca.map(({ l, m, e, nivel }) => {
-      const dentro = [marcaLugar(l.tipo, { tam: 28, nivel }), h('span', { clase: 'cerca-n' }, h('strong', null, l.nombre), h('small', { dataset: { estado: e.estado } }, [nivel ? textoGente(l, GENTE_TEXTO[nivel]) : null, e.texto || l.cuando || (l.tipo === 'parque' && !nivel ? 'Gente sin dato' : null)].filter(Boolean).join(' · ') || 'Sin horario')), h('span', { clase: 'cerca-m' }, kmTexto(m))];
+    h('ul', { clase: 'cerca' }, ...ctx.cerca.map(({ l, m, e, nivel, pocoPrecisa }) => {
+      const dentro = [marcaLugar(l.tipo, { tam: 28, nivel }), h('span', { clase: 'cerca-n' }, h('strong', null, l.nombre), h('small', { dataset: { estado: e.estado } }, [nivel ? textoGente(l, GENTE_TEXTO[nivel]) + (pocoPrecisa ? ' (poco precisa)' : '') : null, e.texto || l.cuando || (l.tipo === 'parque' && !nivel ? 'Gente sin dato' : null)].filter(Boolean).join(' · ') || 'Sin horario')), h('span', { clase: 'cerca-m' }, kmTexto(m))];
       if (!ctx.abrirLugar) return h('li', null, h('div', { clase: 'cerca-b' }, ...dentro));
       const b = h('button', { type: 'button', clase: 'cerca-b' }, ...dentro);
       b.addEventListener('click', () => ctx.abrirLugar(l.id));

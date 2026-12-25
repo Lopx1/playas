@@ -506,7 +506,7 @@ function cuerpoCartel(l) {
   const marcar = S.ahora && e.estado !== 'cerrado' && l.tipo !== 'evento' && sePuedeMarcarLugar();
   return h('div', { clase: 'cartel-c' },
     h('p', { clase: 'cartel-t' }, marcaLugar(l.tipo, { tam: 24, nivel: g.nivel }), h('strong', null, l.nombre)),
-    sinHora ? null : h('p', { clase: 'cartel-g', dataset: { gente: g.nivel } }, marcaNivel('g' + g.nivel, { tam: 18 }), textoGente(l, GENTE_TEXTO[g.nivel])),
+    sinHora ? null : h('p', { clase: 'cartel-g', dataset: { gente: g.nivel } }, marcaNivel('g' + g.nivel, { tam: 18 }), textoGente(l, GENTE_TEXTO[g.nivel]), g.pocoPrecisa ? h('span', { clase: 'cartel-pp' }, 'poco precisa') : null),
     e.texto ? h('p', { clase: 'cartel-e', dataset: { estado: e.estado } }, cuando + e.texto) : null,
     g.reporte ? h('p', { clase: 'cartel-h' }, `Lo marcó ${g.reporte.personas === 1 ? 'alguien' : g.reporte.personas + ' personas'} ahí, ${hace(new Date(g.reporte.hora))}.`) : null,
     marcar && S.marcando ? bloqueReporte(l, { otroDia: false, miReporte: miReporte(l.id), alReportar, alCodigo }) : null,
