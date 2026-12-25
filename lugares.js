@@ -1,12 +1,15 @@
 // Ferias, shoppings y lugares. Todo sale de geo/lugares.json (herramientas/armar_lugares.py): acá solo se calcula
-// qué hay el día elegido y si está abierto a esa hora. No tocan la estimación de gente: las ferias de cada semana ya
-// están adentro de los boletos con los que se calibró, y del resto no hay datos para medir cuánto mueven.
-import { claveDiaMs, minutoDelDia, metros, numeroDeClave } from './util.js';
+// qué hay el día elegido, si está abierto a esa hora y cuánta gente se estima. No tocan la estimación de las playas.
+// La gente sale de los boletos de ómnibus (herramientas/medir_lugares.py) y va comparada con la hora más llena de ese
+// mismo lugar. Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
+import { claveDiaMs, minutoDelDia, metros, numeroDeClave, indiceHoras, cercana } from './util.js';
+import { demanda } from './directo/calculo.js';
 
 export const TIPOS = {
   feria: { nombre: 'Ferias de barrio' },
   especial: { nombre: 'Ferias especiales' },
   shopping: { nombre: 'Shoppings' },
+  parque: { nombre: 'Parques' },
   interes: { nombre: 'Para visitar' },
 };
 // Feriados en los que muchas ferias y comercios no abren. Si no hay un horario publicado para ese día, se dice que no se sabe.
@@ -45,10 +48,61 @@ export function estadoLugar(l, fecha) {
   return { va, estado: 'abierto', texto: `Abiert${o} hasta las ${horaTexto(fin)}` };
 }
 
+// ---- cuánta gente ----
+const NIVELES = [[0.25, 1], [0.5, 2], [0.75, 3]]; // parte de la hora más llena; más que eso, 4
+const FIESTAS = [['12-01', '12-09'], ['12-10', '12-23'], ['12-26', '12-30']];
+
+/** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
+export function climaDe(l, fecha, zonas) {
+  const lon = l.lugar[0], z = zonas?.[lon < -56.27 ? 'oeste' : lon < -56.03 ? 'rambla' : lon < -55.88 ? 'ciudad_costa' : 'costa_oro'];
+  const ix = indiceHoras(z?.horas), k = cercana(ix, +fecha, 5400000);
+  return k >= 0 ? ix.it[k] : null;
+}
+
+/**
+ * Gente en un lugar: { nivel 0 a 4, indice }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de ese
+ * mismo lugar y tipo de día en un verano común, así que no sirve para comparar un lugar con otro.
+ */
+export function genteLugar(l, fecha, { zonas, curvaFerias } = {}) {
+  const nada = { nivel: 0, indice: null }, g = l.gente;
+  if (!g) return nada;
+  const ms = +fecha, clave = claveDiaMs(ms), md = clave.slice(5), e = estadoLugar(l, fecha);
+  if (e.estado === 'cerrado' || e.estado === 'no_se' || (g.tipo !== 'clima' && (FERIADOS.has(md) || VISPERAS.has(md)))) return nada;
+  const hora = Math.floor(minutoDelDia(ms) / 60), dia = diaSemana(clave);
+  let i = null;
+  if (g.tipo === 'feria') i = curvaFerias ? curvaFerias[hora] * g.tamano : null;
+  else if (g.tipo === 'clima') {
+    const h = climaDe(l, fecha, zonas);
+    i = h ? demanda(h) : null;
+  } else {
+    const curva = g.curva[md === '01-06' || dia === 0 ? 2 : dia === 6 ? 1 : 0]; // Reyes se mueve como un domingo
+    if (curva) {
+      i = curva[hora];
+      const f = g.fiestas ? FIESTAS.findIndex(([a, b]) => md >= a && md <= b) : -1;
+      if (f >= 0) i *= g.fiestas[f];
+      if (g.lluvia && climaDe(l, fecha, zonas)?.lluvia_dia_mm >= 5) i *= g.lluvia[dia === 0 || dia === 6 ? 1 : 0];
+    }
+  }
+  if (!Number.isFinite(i)) return nada;
+  return { nivel: NIVELES.find(([tope]) => i <= tope)?.[1] ?? 4, indice: Math.min(1, i) };
+}
+
+/** "Casi vacía" para una feria, "Casi vacío" para un parque o un shopping. */
+export const textoGente = (l, texto) => (l.tipo === 'feria' || l.tipo === 'especial' ? texto : texto.replace('vacía', 'vacío'));
+
+/** De dónde sale el color, en criollo. */
+export function origenGente(l) {
+  const t = l.gente?.tipo;
+  if (t === 'feria') return 'Estimación por la hora y el tamaño de la feria, según los boletos de ómnibus.';
+  if (t === 'clima') return 'Estimación poco precisa, por la hora, el día y el clima.';
+  if (t) return `Estimación por los boletos de ómnibus, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
+  return '';
+}
+
 /** Las ferias solo existen el día que van; un shopping o un museo se ve siempre, apagado si está cerrado. */
 export const seMuestra = (l, est) => (l.tipo === 'feria' || l.tipo === 'especial' ? est.va === true : true);
 
-export function paraMapa(lugares, fecha, capas) {
+export function paraMapa(lugares, fecha, capas, datos) {
   const out = [];
   for (const l of lugares) {
     if (!capas[l.tipo]) continue;
@@ -56,19 +110,19 @@ export function paraMapa(lugares, fecha, capas) {
     if (!seMuestra(l, e)) continue;
     const lejos = l.tipo === 'especial' || l.tipo === 'shopping' || l.famosa ? 1 : 0; // se ven de lejos
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: l.lugar },
-      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, lejos, prio: { especial: 0, shopping: 1, feria: 2, interes: 3 }[l.tipo] } });
+      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, nivel: 'g' + genteLugar(l, fecha, datos).nivel, lejos, prio: { especial: 0, shopping: 1, parque: 2, feria: 3, interes: 4 }[l.tipo] } });
   }
   return out;
 }
 
 /** Lo que hay cerca de una playa ese día, de más cerca a más lejos. */
-export function cercaDe(lugares, centro, fecha, { radio = 1500, max = 5 } = {}) {
+export function cercaDe(lugares, centro, fecha, datos, { radio = 1500, max = 5 } = {}) {
   const out = [];
   for (const l of lugares) {
     const m = metros(centro, l.lugar);
     if (m > radio) continue;
     const e = estadoLugar(l, fecha);
-    if (seMuestra(l, e)) out.push({ l, m, e });
+    if (seMuestra(l, e)) out.push({ l, m, e, nivel: genteLugar(l, fecha, datos).nivel });
   }
   return out.sort((a, b) => a.m - b.m).slice(0, max);
 }
@@ -87,13 +141,13 @@ export function especialesQueVienen(lugares, clave) {
 export async function traerLugares() {
   const r = await fetch('geo/lugares.json', { signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return (await r.json()).lugares;
+  return r.json();
 }
 
 // ---- qué capas quiere ver cada uno ----
 const CLAVE = 'playas.capas';
 export function leerCapas() {
-  const c = { feria: true, especial: true, shopping: true, interes: true };
+  const c = { feria: true, especial: true, shopping: true, parque: true, interes: true };
   try { const g = JSON.parse(localStorage.getItem(CLAVE) || '{}'); for (const k of Object.keys(c)) if (typeof g[k] === 'boolean') c[k] = g[k]; } catch { /* sin almacenamiento */ }
   return c;
 }

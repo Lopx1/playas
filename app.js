@@ -5,13 +5,13 @@ import { alturaSol, fase, FASE_TEXTO, luces, cuboUI, proximoCruce, UMBRAL_ATARDE
 import { Datos, climaA, ZONAS } from './datos.js';
 const ZONA_CORTA = { oeste: 'Oeste', rambla: 'Rambla', ciudad_costa: 'C. de la Costa', costa_oro: 'Costa de Oro' };
 import { Mapa } from './mapa.js';
-import { genteA, horaPico, reportar } from './gente.js';
+import { genteA, horaPico, reportar, GENTE_TEXTO } from './gente.js';
 import { ponerCodigo } from './directo/marcas.js';
 import { Hoja } from './hoja.js';
 import { Lista } from './lista.js';
 import { cuerpoFicha, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
-import { TIPOS, traerLugares, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, leerCapas, guardarCapas } from './lugares.js';
+import { TIPOS, traerLugares, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
@@ -39,6 +39,7 @@ const S = {
   firmaDias: '',
   zonaVista: 'rambla',
   lugares: [],          // ferias, shoppings y lugares para visitar
+  curvaFerias: null,
   capas: leerCapas(),   // cuáles se ven
   cartel: null,         // id del lugar con el cartel abierto
 };
@@ -477,8 +478,11 @@ R.reintentar.addEventListener('click', () => { datos.cargando = true; pintarFras
 R.encuadrar.addEventListener('click', () => { mapa.encuadrarCosta(); });
 
 // ---------- ferias, shoppings y lugares ----------
+/** Lo que hace falta para estimar la gente de un lugar. */
+const datosLugares = () => ({ zonas: datos.estado?.clima_zonas, curvaFerias: S.curvaFerias });
+
 function pintarLugares() {
-  mapa.setLugares(paraMapa(S.lugares, S.fecha, S.capas));
+  mapa.setLugares(paraMapa(S.lugares, S.fecha, S.capas, datosLugares()));
   if (!R['panel-capas'].hidden) pintarPanelCapas();
   if (S.cartel) {
     const l = S.lugares.find((x) => x.id === S.cartel), nodo = document.querySelector('.cartel .cartel-c');
@@ -489,11 +493,14 @@ function pintarLugares() {
 function cuerpoCartel(l) {
   const e = estadoLugar(l, S.fecha);
   const cuando = S.ahora ? '' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}: `;
+  const g = genteLugar(l, S.fecha, datosLugares()), sinHora = e.estado === 'cerrado';
   return h('div', { clase: 'cartel-c' },
-    h('p', { clase: 'cartel-t' }, marcaLugar(l.tipo, { tam: 22 }), h('strong', null, l.nombre)),
+    h('p', { clase: 'cartel-t' }, marcaLugar(l.tipo, { tam: 24, nivel: g.nivel }), h('strong', null, l.nombre)),
+    sinHora ? null : h('p', { clase: 'cartel-g', dataset: { gente: g.nivel } }, marcaNivel('g' + g.nivel, { tam: 18 }), textoGente(l, GENTE_TEXTO[g.nivel])),
     e.texto ? h('p', { clase: 'cartel-e', dataset: { estado: e.estado } }, cuando + e.texto) : null,
     l.detalle ? h('p', null, l.detalle) : null,
-    h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.'),
+    l.cuando || l.tipo !== 'parque' ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
+    g.nivel ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
     h('p', { clase: 'cartel-p' },
       h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
       l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
@@ -517,7 +524,7 @@ function abrirLugar(id, { volar = false } = {}) {
 function pintarPanelCapas() {
   const foco = R['panel-capas'].contains(document.activeElement) ? document.activeElement.dataset.capa : null;
   const cuantas = {};
-  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, shopping: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
+  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, shopping: true, parque: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
   const dia = S.otroDia ? diaEnCriollo(S.fecha) : 'hoy';
   const feriado = S.lugares.some((l) => l.tipo === 'feria' && diaDe(l, S.dia).dudoso);
   const vienen = especialesQueVienen(S.lugares, S.hoy);
@@ -530,7 +537,7 @@ function pintarPanelCapas() {
       b.addEventListener('click', () => { S.capas[k] = !S.capas[k]; guardarCapas(S.capas); pintarLugares(); });
       return b;
     }),
-    h('p', { clase: 'capas-nota' }, 'Las ferias de barrio y los lugares aparecen al acercar el mapa. Los apagados están cerrados a esa hora.'),
+    h('p', { clase: 'capas-nota' }, 'El color es la gente estimada, como en las playas, pero comparada con la hora más llena de cada lugar. Sin color: sin dato. Apagado: cerrado a esa hora. Las ferias de barrio aparecen al acercar el mapa.'),
     vienen.length ? h('p', { clase: 'capas-t' }, 'Próximas ferias especiales') : null,
     ...vienen.map(({ l, dia: d }) => {
       const b = h('button', { type: 'button', clase: 'viene', dataset: { capa: l.id } }, h('strong', null, l.nombre), h('small', null, l.cuando));
@@ -577,12 +584,19 @@ addEventListener('pointerdown', (e) => {
 mapa.addEventListener('toca-lugar', (e) => { if (!S.elegir) abrirLugar(e.detail); });
 
 async function cargarLugares(intento = 0) {
-  try { S.lugares = await traerLugares(); } catch {
+  try {
+    const d = await traerLugares();
+    S.lugares = d.lugares; S.curvaFerias = d.curva_ferias;
+  } catch {
     if (intento < 3) setTimeout(() => cargarLugares(intento + 1), 5000 * 3 ** intento); // sin esto la página sigue igual
     return;
   }
   pintarLugares();
   if (S.sel) { S.firmaFicha = ''; pintarFicha(); }
+  try { // los contornos son un extra: si no llegan, quedan los íconos
+    const r = await fetch('geo/zonas.geojson', { signal: AbortSignal.timeout(20000) });
+    if (r.ok) { mapa.setZonas((await r.json()).features); pintarLugares(); }
+  } catch { /* sin contornos */ }
 }
 
 // ---------- ficha ----------
@@ -651,7 +665,7 @@ function pintarFicha() {
   S.diaFicha = S.dia;
   const foco = document.activeElement && R['panel-ficha'].contains(document.activeElement) ? (document.activeElement.dataset.accion || document.activeElement.className) : null;
   const cuerpo = cuerpoFicha(p, { estado: datos.estado, fecha: S.fecha, ahora: S.ahora, otroDia: S.otroDia, dias: S.dias, irAHora, miReporte: miReporte(p.id), alReportar, alCodigo,
-    cerca: cercaDe(S.lugares, p.centro, S.fecha), abrirLugar: mapa.ok ? (id) => abrirLugar(id, { volar: true }) : null });
+    cerca: cercaDe(S.lugares, p.centro, S.fecha, datosLugares()), abrirLugar: mapa.ok ? (id) => abrirLugar(id, { volar: true }) : null });
   R['panel-ficha'].replaceChildren(cuerpo);
   cuerpo.querySelector('[data-accion="volver"]').addEventListener('click', cerrarFicha);
   R.scroll.scrollTop = prevScroll;

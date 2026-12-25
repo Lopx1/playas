@@ -496,12 +496,13 @@ marca-nivel, .marca { display: block; }
 .rep-borrar { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--tinta); font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 /* ---------- ferias, shoppings y lugares ---------- */
-:root { --l-feria: #6b4a9c; --l-especial: #b3246f; --l-shopping: #2c5f94; --l-interes: #5c5744; --l-signo: #ffffff; }
-:root[data-luz="noche"] { --l-feria: #b79be6; --l-especial: #ff8cc3; --l-shopping: #8dbdf0; --l-interes: #cfc7ae; --l-signo: #14100a; }
+:root { --l-especial: #b3246f; }
+:root[data-luz="noche"] { --l-especial: #ff8cc3; }
 .marca-lugar { flex: none; }
-.lugar-forma { fill: var(--l-interes); } .lugar-feria .lugar-forma { fill: var(--l-feria); }
-.lugar-especial .lugar-forma { fill: var(--l-especial); } .lugar-shopping .lugar-forma { fill: var(--l-shopping); }
-.lugar-signo { fill: none; stroke: var(--l-signo); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lugar-forma { fill: var(--tinta-2); } .lugar-signo { fill: none; stroke: var(--papel); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lugar-especial:not([class*="marca-g"]) .lugar-forma { fill: var(--l-especial); }
+.cartel-g { display: flex; align-items: center; gap: 6px; font-weight: 720; font-size: 1rem; }
+.cartel-g[data-gente="1"] { color: var(--tg1); } .cartel-g[data-gente="2"] { color: var(--tg2); } .cartel-g[data-gente="3"] { color: var(--tg3); } .cartel-g[data-gente="4"] { color: var(--tg4); }
 .flotante-2 { top: calc(max(12px, env(safe-area-inset-top)) + 58px); }
 .flotante[aria-expanded="true"] { background: var(--acento); color: var(--acento-fg); border-color: var(--acento); }
 .panel-capas {
@@ -537,3 +538,4 @@ marca-nivel, .marca { display: block; }
 .cerca { display: grid; gap: 4px; }
 .cerca-b { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border: 0; background: none; color: inherit; text-align: left; }
 .cerca-n { flex: 1; display: grid; } .cerca small { font-size: .84rem; } .cerca-m { flex: none; font-size: .88rem; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+@media (max-height: 700px) and (orientation: portrait) { .cartel-o { display: none; } }

@@ -50,14 +50,15 @@ export const LUGAR = {
   feria: 'M6.500 11.500V17.500h11V11.500M5.500 7h13l1 3.200c0 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0z',
   especial: 'M12 5.600l1.900 4.100 4.500.5-3.300 3 .9 4.400-4-2.200-4 2.200.9-4.400-3.300-3 4.500-.5z',
   shopping: 'M7 9.500h10l.8 8.300H6.200zM9.300 9.300V8.200a2.700 2.700 0 0 1 5.400 0v1.100',
+  parque: 'M12 18.500v-5M12 13.500a4.600 4.600 0 0 1-3-8 3.400 3.400 0 0 1 6 0 4.600 4.600 0 0 1-3 8zM9 18.500h6',
   interes: 'M8 18.500V5.800M8 6.300h8.800l-2.300 3 2.300 3H8',
 };
 const CUADRO = 'M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z';
 
 /** Ícono de un lugar como SVG (para la ficha, el cartel y el panel). */
-export function marcaLugar(tipo, { tam = 24 } = {}) {
-  const svg = crear('svg', { viewBox: '0 0 24 24', width: tam, height: tam, 'aria-hidden': 'true', focusable: 'false', class: `marca-lugar lugar-${tipo}` });
-  svg.append(crear('path', { d: CUADRO, class: 'lugar-forma' }), crear('path', { d: LUGAR[tipo] || LUGAR.interes, class: 'lugar-signo' }));
+export function marcaLugar(tipo, { tam = 24, nivel = null } = {}) {
+  const svg = crear('svg', { viewBox: '0 0 24 24', width: tam, height: tam, 'aria-hidden': 'true', focusable: 'false', class: `marca-lugar lugar-${tipo}${nivel == null ? '' : ` marca-g${nivel}`}` });
+  svg.append(crear('path', { d: CUADRO, class: 'lugar-forma marca-forma' }), crear('path', { d: LUGAR[tipo] || LUGAR.interes, class: 'lugar-signo marca-signo' }));
   return svg;
 }
 
@@ -122,6 +123,16 @@ export function lampara(luz, { tam = 20 } = {}) {
   const svg = icono('lampara', { tam, clase: `lampara lampara-${luz}` });
   if (luz === 'si' || luz === 'parcial') for (const [tag, a] of T.rayos) svg.append(crear(tag, { ...a, class: 'rayos' }));
   return svg;
+}
+
+/** Raya corta que cruza la costa donde termina una playa y empieza la otra. */
+export function pintarLimite({ tinta, borde, ratio = 2 } = {}) {
+  const c = document.createElement('canvas');
+  c.width = 10 * ratio; c.height = 44 * ratio;
+  const g = c.getContext('2d');
+  g.scale(ratio, ratio); g.lineCap = 'round';
+  for (const [w, col] of [[6, borde], [2.6, tinta]]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(5, 5); g.lineTo(5, 39); g.stroke(); }
+  return g.getImageData(0, 0, c.width, c.height);
 }
 
 /** Dibuja el marcador en un canvas (para el mapa), con las mismas formas. */

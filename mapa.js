@@ -3,7 +3,7 @@
 import * as ml from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { paletaMapa, coloresNivel, SODIO, mezclaHex } from './paleta.js';
 import { luces, cuboUI } from './sol.js';
-import { pintarMarca, pintarLugar } from './iconos.js';
+import { pintarMarca, pintarLugar, pintarLimite, LUGAR } from './iconos.js';
 
 const LIMITES = [[-56.56, -35.03], [-55.68, -34.66]]; // de Punta Espinillo a Villa Argentina, con aire
 const VISTA_INICIAL = [[-56.19, -34.945], [-55.9, -34.825]]; // de Ramírez a El Pinar
@@ -31,6 +31,8 @@ function estilo() {
       faroles: { type: 'geojson', data: 'geo/faroles.geojson' },
       marcas: { type: 'geojson', data: VACIO },
       lugares: { type: 'geojson', data: VACIO },
+      zonas: { type: 'geojson', data: VACIO },
+      limites: { type: 'geojson', data: 'geo/limites.geojson' },
       yo: { type: 'geojson', data: VACIO },
     },
     layers: [
@@ -44,9 +46,13 @@ function estilo() {
       { id: 'calle-menor', type: 'line', source: 'om', 'source-layer': 'transportation', minzoom: 12.5, filter: ['all', SOLO_LINEA, ['match', ['get', 'class'], ['minor', 'service', 'track'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fbf8ee', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 0.4, 16, 2, 19, 9] } },
       { id: 'calle-borde', type: 'line', source: 'om', 'source-layer': 'transportation', minzoom: 9, filter: ['all', SOLO_LINEA, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#cfc5a8', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 0.8, 13, 3.2, 16, 8, 19, 22] } },
       { id: 'calle-mayor', type: 'line', source: 'om', 'source-layer': 'transportation', minzoom: 9, filter: ['all', SOLO_LINEA, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fffdf6', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 0.4, 13, 2, 16, 6, 19, 18] } },
+      // parques y shoppings con el color de la gente y su borde; sin dato queda solo el borde
+      { id: 'zona', type: 'fill', source: 'zonas', minzoom: 10, paint: { 'fill-color': '#d6c9a4', 'fill-opacity': ['case', ['==', ['get', 'nivel'], 'g0'], 0, ['==', ['get', 'tipo'], 'shopping'], 0.75, 0.5] } },
+      { id: 'zona-borde', type: 'line', source: 'zonas', minzoom: 10, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.8, 17, 2.6], 'line-opacity': 0.75, 'line-dasharray': [3, 1.6] } },
       // la costa, tal como la ve la luz
       { id: 'arena', type: 'fill', source: 'playas', paint: { 'fill-color': '#d9c48f', 'fill-opacity': 0.96 } },
       { id: 'arena-borde', type: 'line', source: 'playas', layout: { 'line-join': 'round' }, paint: { 'line-color': '#d9c48f', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 13, 4, 17, 3], 'line-opacity': 1 } },
+      { id: 'arena-contorno', type: 'line', source: 'playas', minzoom: 12, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 15, 1.4, 18, 2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13, 0.7] } },
       { id: 'rambla-brillo', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'si'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': SODIO, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 14, 18, 30], 'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 9, 18, 16], 'line-opacity': 0 } },
       { id: 'rambla-no', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'no'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b8ae93', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.4, 18, 5] } },
       { id: 'rambla-sd', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'sin_dato'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#9d9478', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2, 18, 3.5], 'line-dasharray': [0.4, 2.2], 'line-opacity': 0.8 } },
@@ -58,10 +64,11 @@ function estilo() {
       { id: 'calle-nombre', type: 'symbol', source: 'om', 'source-layer': 'transportation_name', minzoom: 13, filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], layout: { 'symbol-placement': 'line', 'text-field': NOMBRE, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 13], 'text-max-angle': 30 }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.4 } },
       { id: 'barrio-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 10.5, maxzoom: 16, filter: ['match', ['get', 'class'], ['suburb', 'neighbourhood', 'quarter', 'hamlet', 'isolated_dwelling'], true, false], layout: { 'text-field': ['upcase', NOMBRE], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 13], 'text-letter-spacing': 0.14, 'text-max-width': 7, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#7a6f52', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.2, 'text-opacity': 0.92 } },
       { id: 'ciudad-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 7, filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': NOMBRE, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11, 12, 16], 'text-max-width': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.6 } },
+      { id: 'limites', type: 'symbol', source: 'limites', layout: { 'icon-image': 'limite', 'icon-rotate': ['get', 'rumbo'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['exponential', 1.4], ['zoom'], 9, 0.34, 11, 0.5, 13, 0.85, 15, 1.5, 18, 3] } },
       // ferias, shoppings y lugares: debajo de las playas, que son lo principal
       ...[['lugares-barrio', ZOOM_FERIAS, ['==', ['get', 'lejos'], 0]], ['lugares', 9.4, ['==', ['get', 'lejos'], 1]]].map(([id, minzoom, filter]) => ({
         id, type: 'symbol', source: 'lugares', minzoom, filter,
-        layout: { 'icon-image': ['concat', 'lugar-', ['get', 'tipo']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.62, 12, 0.8, 15, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 13, true], 'icon-padding': 1, 'symbol-sort-key': ['get', 'prio'],
+        layout: { 'icon-image': ['concat', 'lugar-', ['get', 'tipo'], '-', ['get', 'nivel']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.62, 12, 0.8, 15, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 13, true], 'icon-padding': 1, 'symbol-sort-key': ['get', 'prio'],
           'text-field': ['step', ['zoom'], '', id === 'lugares' ? 12.5 : 14, ['get', 'nombre']], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 9, 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1.15, 'text-optional': true },
         paint: { 'icon-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.42, 1], 'text-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.6, 1], 'text-color': '#26241c', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.5 },
       })),
@@ -165,7 +172,7 @@ export class Mapa extends EventTarget {
 
   _buscar(punto) {
     const r = 14;
-    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['avisos', 'marcas', 'lugares', 'lugares-barrio', 'nombres', 'arena', 'arena-borde'] });
+    return this.map.queryRenderedFeatures([[punto.x - r, punto.y - r], [punto.x + r, punto.y + r]], { layers: ['avisos', 'marcas', 'lugares', 'lugares-barrio', 'nombres', 'arena', 'arena-borde', 'zona'] });
   }
 
   _clic(e) {
@@ -176,7 +183,9 @@ export class Mapa extends EventTarget {
       this.dispatchEvent(new CustomEvent('toca-lugar', { detail: String(lugar.properties.id) }));
       return;
     }
-    const f = playa || hit.find((x) => x.layer.id === 'nombres') || hit[0];
+    const f = playa || hit.find((x) => x.layer.id === 'nombres') || hit.find((x) => x.source === 'playas');
+    const zona = f ? null : hit.find((x) => x.layer.id === 'zona');
+    if (zona) { this.dispatchEvent(new CustomEvent('toca-lugar', { detail: String(zona.properties.id) })); return; }
     const id = f && (f.properties.id || f.id);
     if (id) this.dispatchEvent(new CustomEvent('toca-playa', { detail: String(id) }));
     else this.dispatchEvent(new CustomEvent('toca-mapa', { detail: [e.lngLat.lng, e.lngLat.lat] }));
@@ -194,15 +203,20 @@ export class Mapa extends EventTarget {
   // ---- ferias, shoppings y lugares ----
   /** Features ya armados por lugares.js para el día y la hora elegidos. */
   setLugares(features) {
-    const clave = features.map((f) => f.properties.id + f.properties.cerrado).join();
+    const clave = features.map((f) => f.properties.id + f.properties.cerrado + f.properties.nivel).join() + (this.zonas ? 'z' : '');
     if (clave === this._claveLugares) return;
     this._claveLugares = clave;
     this.lugares = features;
     if (this.listo) this._datosLugares();
   }
 
+  /** Contornos de parques y shoppings (geo/zonas.geojson); el color lo pone el lugar del mismo id. */
+  setZonas(zonas) { this.zonas = zonas; }
+
   _datosLugares() {
     this.map.getSource('lugares')?.setData({ type: 'FeatureCollection', features: this.lugares || [] });
+    const nivel = new Map((this.lugares || []).map((f) => [f.properties.id, f.properties.nivel]));
+    this.map.getSource('zonas')?.setData({ type: 'FeatureCollection', features: (this.zonas || []).filter((z) => nivel.has(z.properties.id)).map((z) => ({ ...z, properties: { ...z.properties, nivel: nivel.get(z.properties.id) } })) });
   }
 
   /** Cartel de un lugar. `nodo` ya viene armado con nodos de texto. */
@@ -309,11 +323,13 @@ export class Mapa extends EventTarget {
       if (m.hasImage(id)) m.removeImage(id);
       m.addImage(id, img, { pixelRatio: 2 });
     }
-    for (const [tipo, claro, oscuro] of [['feria', '#6b4a9c', '#b79be6'], ['especial', '#b3246f', '#ff8cc3'], ['shopping', '#2c5f94', '#8dbdf0'], ['interes', '#5c5744', '#cfc7ae']]) {
-      const id = 'lugar-' + tipo;
+    for (const tipo of Object.keys(LUGAR)) for (const n of Object.keys(signo)) {
+      const id = `lugar-${tipo}-${n}`;
       if (m.hasImage(id)) m.removeImage(id);
-      m.addImage(id, pintarLugar(tipo, { relleno: noche ? oscuro : claro, signo: noche ? '#14100a' : '#ffffff', borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
+      m.addImage(id, pintarLugar(tipo, { relleno: col[n], signo: signo[n], borde: tipo === 'especial' ? (noche ? '#ff8cc3' : '#b3246f') : borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
     }
+    if (m.hasImage('limite')) m.removeImage('limite');
+    m.addImage('limite', pintarLimite({ tinta: noche ? '#f2ecd8' : '#26241c', borde: noche ? '#0b0f12' : '#fffdf4' }), { pixelRatio: 2 });
     for (const [n, relleno, signoN] of [['precaucion', '#f1c40f', '#2e2400'], ['no', noche ? '#f06a57' : '#d1412f', noche ? '#2e0700' : '#ffffff']]) {
       const id = 'banio-' + n;
       if (m.hasImage(id)) m.removeImage(id);
@@ -342,6 +358,8 @@ export class Mapa extends EventTarget {
     const colorNivel = ['match', ['feature-state', 'nivel'], 'g1', n.g1, 'g2', n.g2, 'g3', n.g3, 'g4', n.g4, n.g0];
     pp('arena', 'fill-color', colorNivel);
     m.setPaintProperty('arena-borde', 'line-color', colorNivel);
+    pp('zona', 'fill-color', ['match', ['get', 'nivel'], 'g1', n.g1, 'g2', n.g2, 'g3', n.g3, 'g4', n.g4, n.g0]);
+    for (const id of ['zona-borde', 'arena-contorno']) pp(id, 'line-color', p.texto);
     pp('rambla-no', 'line-color', p.costaNo);
     pp('rambla-sd', 'line-color', p.costaSd);
     pp('rambla-si', 'line-color', p.costaSi);
