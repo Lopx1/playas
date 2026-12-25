@@ -518,7 +518,7 @@ function cuerpoCartel(l) {
     marcar && S.marcando ? null : h('p', { clase: 'cartel-p' },
       h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
       l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
-        : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia de Montevideo' : 'OpenStreetMap'}`)));
+        : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia' : 'OpenStreetMap'}`)));
 }
 
 function abrirLugar(id, { volar = false } = {}) {
@@ -526,13 +526,14 @@ function abrirLugar(id, { volar = false } = {}) {
   if (!l || !mapa.ok) return;
   cerrarPanelCapas();
   S.marcando = false;
-  if (volar) {
-    if (!hoja.lateral && hoja.estado === 'completa') hoja.ir('media');
-    mapa.relleno = relleno();
-    mapa.volarA(l.lugar, { zoom: 14.6, rapido: reducido() });
-  }
-  mapa.abrirCartel(l.lugar, cuerpoCartel(l), () => { if (S.cartel === id) S.cartel = null; });
+  if (!hoja.lateral && hoja.estado !== 'asomada') hoja.ir('asomada'); // que se vea entero lo elegido
+  const alto = mapa.abrirCartel(l.lugar, cuerpoCartel(l), () => { if (S.cartel === id) { S.cartel = null; mapa.marcarLugar(null); } }, id);
   S.cartel = id;
+  mapa.marcarLugar(id, l.lugar);
+  if (volar || mapa.caja(id)) {
+    mapa.relleno = relleno();
+    mapa.volarA(l.lugar, { zoom: 14.6, rapido: reducido(), forma: id, arriba: alto + 16 });
+  }
   lista.anunciar(`${l.nombre}. ${estadoLugar(l, S.fecha).texto}`);
 }
 
@@ -626,7 +627,7 @@ function relleno() {
     const w = R.hoja.getBoundingClientRect().width;
     return { top: 56, bottom: 0, left: Math.round(w), right: 0 };
   }
-  return { top: 56, bottom: Math.round(Math.min(hoja.visible, innerHeight * 0.6)), left: 0, right: 0 };
+  return { top: 56, bottom: Math.round(Math.min(hoja.visible, innerHeight * 0.7)), left: 0, right: 0 };
 }
 
 // lo que marcó este aparato, por playa; se olvida a los 30 minutos, cuando ya no se puede corregir
@@ -738,7 +739,7 @@ function abrirFicha(id, { origen = 'lista', desdeUrl = false } = {}) {
   hoja.medir();
   const rel = relleno();
   mapa.relleno = rel;
-  mapa.volarA(p.centro, { zoom: 15.3, rapido: reducido() });
+  mapa.volarA(p.centro, { zoom: 15.3, rapido: reducido(), forma: p.id });
   R['ficha-nombre'].focus({ preventScroll: true });
   lista.anunciar(`Ficha de ${p.nombre}. ${resumenFicha(p, S).texto}.`);
 }

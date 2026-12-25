@@ -126,16 +126,6 @@ export function lampara(luz, { tam = 20 } = {}) {
   return svg;
 }
 
-/** Raya corta que cruza la costa donde termina una playa y empieza la otra. */
-export function pintarLimite({ tinta, borde, ratio = 2 } = {}) {
-  const c = document.createElement('canvas');
-  c.width = 10 * ratio; c.height = 44 * ratio;
-  const g = c.getContext('2d');
-  g.scale(ratio, ratio); g.lineCap = 'round';
-  for (const [w, col] of [[6, borde], [2.6, tinta]]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(5, 5); g.lineTo(5, 39); g.stroke(); }
-  return g.getImageData(0, 0, c.width, c.height);
-}
-
 /** Dibuja el marcador en un canvas (para el mapa), con las mismas formas. */
 export function pintarMarca(nivel, { px = 26, ratio = 2, relleno, signo, borde, grosor = 1.8 } = {}) {
   const c = document.createElement('canvas');

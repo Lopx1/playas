@@ -3,7 +3,7 @@
 import * as ml from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { paletaMapa, coloresNivel, SODIO, mezclaHex } from './paleta.js';
 import { luces, cuboUI } from './sol.js';
-import { pintarMarca, pintarLugar, pintarLimite, LUGAR } from './iconos.js';
+import { pintarMarca, pintarLugar, LUGAR } from './iconos.js';
 
 const LIMITES = [[-56.56, -35.03], [-55.68, -34.66]]; // de Punta Espinillo a Villa Argentina, con aire
 const VISTA_INICIAL = [[-56.19, -34.945], [-55.9, -34.825]]; // de Ramírez a El Pinar
@@ -32,7 +32,7 @@ function estilo() {
       marcas: { type: 'geojson', data: VACIO },
       lugares: { type: 'geojson', data: VACIO },
       zonas: { type: 'geojson', data: VACIO },
-      limites: { type: 'geojson', data: 'geo/limites.geojson' },
+      eleccion: { type: 'geojson', data: VACIO },
       yo: { type: 'geojson', data: VACIO },
     },
     layers: [
@@ -64,7 +64,10 @@ function estilo() {
       { id: 'calle-nombre', type: 'symbol', source: 'om', 'source-layer': 'transportation_name', minzoom: 13, filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], layout: { 'symbol-placement': 'line', 'text-field': NOMBRE, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 13], 'text-max-angle': 30 }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.4 } },
       { id: 'barrio-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 10.5, maxzoom: 16, filter: ['match', ['get', 'class'], ['suburb', 'neighbourhood', 'quarter', 'hamlet', 'isolated_dwelling'], true, false], layout: { 'text-field': ['upcase', NOMBRE], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 13], 'text-letter-spacing': 0.14, 'text-max-width': 7, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#7a6f52', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.2, 'text-opacity': 0.92 } },
       { id: 'ciudad-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 7, filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': NOMBRE, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11, 12, 16], 'text-max-width': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.6 } },
-      { id: 'limites', type: 'symbol', source: 'limites', layout: { 'icon-image': 'limite', 'icon-rotate': ['get', 'rumbo'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['exponential', 1.4], ['zoom'], 9, 0.34, 11, 0.5, 13, 0.85, 15, 1.5, 18, 3] } },
+      // lo elegido: contorno entero, con un borde claro por fuera para que se lea sobre cualquier fondo
+      { id: 'eleccion-luz', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#fffdf4', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 10], 'line-opacity': 0.95 } },
+      { id: 'eleccion', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#26241c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 15, 4.5] } },
+      { id: 'eleccion-punto', type: 'circle', source: 'eleccion', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 20, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3.5, 'circle-stroke-color': '#26241c' } },
       // ferias, shoppings y lugares: debajo de las playas, que son lo principal
       ...[['lugares-barrio', ZOOM_FERIAS, ['==', ['get', 'lejos'], 0]], ['lugares', 9.4, ['==', ['get', 'lejos'], 1]]].map(([id, minzoom, filter]) => ({
         id, type: 'symbol', source: 'lugares', minzoom, filter,
@@ -96,6 +99,8 @@ export class Mapa extends EventTarget {
     this.sel = null;
     this.playas = [];
     this.relleno = { top: 56, bottom: 0, left: 0, right: 0 };
+    this.formas = new Map(); // id -> geometría de playas, parques, shoppings y ferias
+    this.lugarElegido = null;
     this.erroresFondo = 0;
     this.fondoVisto = false;
     this.ajusteInicial = true; // hasta que el mapa se asiente o alguien lo toque, el encuadre sigue a la hoja
@@ -140,6 +145,8 @@ export class Mapa extends EventTarget {
       this._aplicar(true);
       if (this.playas.length) this._datos();
       if (this.lugares) this._datosLugares();
+      this._pintarEleccion();
+      this._traerFormas();
       this.dispatchEvent(new Event('listo'));
     });
     m.on('idle', () => {
@@ -211,7 +218,40 @@ export class Mapa extends EventTarget {
   }
 
   /** Contornos de parques y shoppings (geo/zonas.geojson); el color lo pone el lugar del mismo id. */
-  setZonas(zonas) { this.zonas = zonas; }
+  setZonas(zonas) {
+    this.zonas = zonas.filter((z) => z.properties.tipo !== 'feria'); // el lugar que ocupa una feria se ve solo al elegirla
+    for (const z of zonas) this.formas.set(z.properties.id, z.geometry);
+    this._pintarEleccion();
+  }
+
+  async _traerFormas() { // las de las playas: el dibujo las pide por su cuenta, acá hacen falta para marcar y encuadrar
+    try {
+      const r = await fetch('geo/playas.geojson', { signal: AbortSignal.timeout(20000) });
+      for (const f of (await r.json()).features) this.formas.set(f.properties.id, f.geometry);
+      this._pintarEleccion();
+    } catch { /* sin contorno queda el anillo del marcador */ }
+  }
+
+  /** Marca un lugar elegido (o ninguno, y vuelve a marcarse la playa que esté abierta). */
+  marcarLugar(id, punto = null) { this.lugarElegido = id ? { id, punto } : null; this._pintarEleccion(); }
+
+  _pintarEleccion() {
+    if (!this.listo) return;
+    const l = this.lugarElegido, id = l?.id || this.sel;
+    const g = this.formas.get(id) || (l?.punto ? { type: 'Point', coordinates: l.punto } : null);
+    this.map.setLayoutProperty('sel-anillo', 'visibility', this.formas.has(this.sel) ? 'none' : 'visible'); // con contorno, el anillo sobra
+    this.map.getSource('eleccion')?.setData(g ? { type: 'Feature', properties: {}, geometry: g } : VACIO);
+  }
+
+  /** Caja [oeste, sur, este, norte] de lo que ocupa una playa o un lugar, o null si solo es un punto. */
+  caja(id) {
+    const g = this.formas.get(id);
+    if (!g) return null;
+    const c = [Infinity, Infinity, -Infinity, -Infinity];
+    const ver = (x) => { if (typeof x[0] === 'number') { c[0] = Math.min(c[0], x[0]); c[1] = Math.min(c[1], x[1]); c[2] = Math.max(c[2], x[0]); c[3] = Math.max(c[3], x[1]); } else x.forEach(ver); };
+    ver(g.coordinates);
+    return c;
+  }
 
   _datosLugares() {
     this.map.getSource('lugares')?.setData({ type: 'FeatureCollection', features: this.lugares || [] });
@@ -220,13 +260,16 @@ export class Mapa extends EventTarget {
   }
 
   /** Cartel de un lugar. `nodo` ya viene armado con nodos de texto. */
-  abrirCartel(lonlat, nodo, alCerrar) {
-    if (!this.map) return;
+  abrirCartel(lonlat, nodo, alCerrar, forma = null) {
+    if (!this.map) return 0;
+    const caja = forma && this.caja(forma); // con contorno, el cartel va por encima para no taparlo
+    if (caja) lonlat = [(caja[0] + caja[2]) / 2, caja[3]];
     this.cerrarCartel();
-    const c = new ml.Popup({ maxWidth: '316px', offset: 14, className: 'cartel', closeButton: false, focusAfterOpen: false, anchor: 'bottom' }).setLngLat(lonlat).setDOMContent(nodo).addTo(this.map);
+    const c = new ml.Popup({ maxWidth: '316px', offset: caja ? 8 : 14, className: 'cartel', closeButton: false, focusAfterOpen: false, anchor: 'bottom' }).setLngLat(lonlat).setDOMContent(nodo).addTo(this.map);
     this.cartel = c;
     this._acomodarCartel(c);
     c.on('close', () => { if (this.cartel === c) this.cartel = null; alCerrar?.(); });
+    return c.getElement()?.getBoundingClientRect().height || 0;
   }
 
   /** Espera a que el mapa quede quieto (la hoja puede cambiar de alto en pleno vuelo) y recién ahí acomoda. */
@@ -297,6 +340,7 @@ export class Mapa extends EventTarget {
     if (antes) this.map.setFeatureState({ source: 'playas', id: antes }, { sel: false });
     if (id) this.map.setFeatureState({ source: 'playas', id }, { sel: true });
     this._datos();
+    this._pintarEleccion();
   }
 
   setUsuario(lonlat) {
@@ -330,8 +374,6 @@ export class Mapa extends EventTarget {
       if (m.hasImage(id)) m.removeImage(id);
       m.addImage(id, pintarLugar(tipo, { relleno: col[n], signo: signo[n], borde: tipo === 'especial' ? (noche ? '#ff8cc3' : '#b3246f') : borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
     }
-    if (m.hasImage('limite')) m.removeImage('limite');
-    m.addImage('limite', pintarLimite({ tinta: noche ? '#f2ecd8' : '#26241c', borde: noche ? '#0b0f12' : '#fffdf4' }), { pixelRatio: 2 });
     for (const [n, relleno, signoN] of [['precaucion', '#f1c40f', '#2e2400'], ['no', noche ? '#f06a57' : '#d1412f', noche ? '#2e0700' : '#ffffff']]) {
       const id = 'banio-' + n;
       if (m.hasImage(id)) m.removeImage(id);
@@ -378,7 +420,9 @@ export class Mapa extends EventTarget {
     for (const id of ['lugares', 'lugares-barrio']) { pp(id, 'text-color', p.texto); pp(id, 'text-halo-color', p.halo); }
     pp('nombres', 'text-color', p.texto);
     pp('nombres', 'text-halo-color', p.halo);
-    pp('sel-anillo', 'circle-stroke-color', p.texto);
+    for (const id of ['sel-anillo', 'eleccion-punto']) pp(id, 'circle-stroke-color', alt < -4 ? '#ffffff' : '#26241c');
+    pp('eleccion', 'line-color', alt < -4 ? '#ffffff' : '#26241c');
+    pp('eleccion-luz', 'line-color', alt < -4 ? '#0b0f12' : '#fffdf4');
   }
 
   // ---- cámara ----
@@ -396,11 +440,13 @@ export class Mapa extends EventTarget {
     return r;
   }
 
-  volarA(centro, { zoom = 15.2, rapido = false } = {}) {
+  /** Vuela a un punto o, si se pasa `forma`, encuadra entero lo que ocupa. `arriba`: alto que tapa el cartel. */
+  volarA(centro, { zoom = 15.2, rapido = false, forma = null, arriba = 0 } = {}) {
     if (!this.map) return;
     this.ajusteInicial = false; // un enlace directo a una playa manda sobre el encuadre inicial
+    const caja = forma && this.caja(forma);
     const z = Math.max(this.map.getZoom(), zoom);
-    this.vuelo = { center: centro, zoom: z, rapido, hasta: performance.now() + (rapido ? 0 : 900) };
+    this.vuelo = { center: caja ? [(caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2] : centro, zoom: z, caja, arriba, rapido, hasta: performance.now() + (rapido ? 0 : 900) };
     this._volar();
   }
 
@@ -409,7 +455,23 @@ export class Mapa extends EventTarget {
     const falta = v.rapido ? 0 : Math.max(250, v.hasta - performance.now());
     this.map.stop(); // cierra el vuelo anterior antes de escuchar el final del nuevo
     this.map.once('moveend', () => { if (turno === this.turnoVuelo) this.vuelo = null; });
-    this.map.flyTo({ center: v.center, zoom: v.zoom, padding: this._relleno(), duration: falta, essential: false, curve: 1.2 });
+    const pad = this._relleno(), alto = this.el.clientHeight || 600;
+    pad.top = Math.min(Math.max(pad.top, this._bajoLeyenda()) + v.arriba, alto - pad.bottom - 90);
+    const zoom = v.caja ? Math.min(16.2, this._zoomPara(v.caja, pad, 36)) : v.zoom;
+    this.map.flyTo({ center: v.center, zoom, padding: pad, duration: falta, essential: false, curve: 1.2 });
+  }
+
+  /** Hasta dónde llegan las leyendas de arriba, dentro del mapa. */
+  _bajoLeyenda() {
+    const y = this.el.getBoundingClientRect().top;
+    return Math.max(0, ...[...document.querySelectorAll('.leyenda:not([hidden])')].map((x) => x.getBoundingClientRect().bottom - y));
+  }
+
+  /** Zoom con el que una caja entra en el área libre, con `aire` píxeles de margen en total. */
+  _zoomPara([o, s, e, n], pad, aire = 28) {
+    const ancho = Math.max(80, this.el.clientWidth - pad.left - pad.right - aire), alto = Math.max(50, this.el.clientHeight - pad.top - pad.bottom - aire);
+    const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    return Math.min(Math.log2((ancho * 360) / (512 * (e - o))), Math.log2((alto * 2 * Math.PI) / (512 * (merc(n) - merc(s)))));
   }
 
   /** Encuadra Ramírez a El Pinar en el área que queda libre (sin hoja encima). Cuenta propia: no depende de fitBounds. */
