@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f0e3">
+<meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Playas de Montevideo y Canelones: si se puede bañar, la luz de la rambla y el clima, hora por hora.">
 <title>Playas del río</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a0a47f'/%3E%3Cpath d='M3 22c4-3 6 3 10 0s6 3 10 0 5 1 6 0v10H3z' fill='%23f1c40f'/%3E%3Ccircle cx='22' cy='10' r='4' fill='%23ff9a2e'/%3E%3C/svg%3E">
-<link rel="preload" href="vendor/fuentes/bricolage-grotesque-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238fcde4'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23fff'/%3E%3Cpath d='M16 16V5a11 11 0 0 1 7.8 3.2zM16 16h11a11 11 0 0 1-3.200 7.800zM16 16v11a11 11 0 0 1-7.800-3.200zM16 16H5a11 11 0 0 1 3.200-7.800z' fill='%23ff8412'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fuentes/archivo-wdth-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
 <link rel="stylesheet" href="estilo.css">
 <script type="module" src="app.js"></script>
@@ -52,30 +52,30 @@
           <output id="hora-texto" class="hora-texto" for="hora">Ahora</output>
           <span id="hora-fase" class="hora-fase"></span>
           <button id="hora-ahora" class="hora-ahora" type="button" hidden>Ahora</button>
+          <p id="clima-fila" class="clima-fila" aria-live="off"></p>
         </div>
-        <input id="hora" class="cielo" type="range" min="0" max="143" step="1" value="0" aria-label="Hora a mirar, de ahora a las 23:50">
+        <div class="curva">
+          <div id="curva" class="curva-barras" aria-hidden="true"></div>
+          <input id="hora" class="cielo" type="range" min="0" max="143" step="1" value="0" aria-label="Hora a mirar, de ahora a las 23:50">
+        </div>
         <p id="aviso-dia" class="aviso-dia" hidden></p>
       </div>
-
-      <p id="clima-fila" class="clima-fila" aria-live="off"></p>
     </div>
 
     <div id="scroll" class="scroll">
       <div id="relleno" class="relleno">
         <section id="panel-lista" aria-label="Lista de playas">
           <div class="controles">
+            <div class="orden" role="group" aria-label="Orden de la lista">
+              <button type="button" data-orden="gente" aria-pressed="true">Menos gente</button>
+              <button type="button" data-orden="cerca" aria-pressed="false">Más cerca</button>
+              <button type="button" data-orden="costa" aria-pressed="false">Por costa</button>
+            </div>
             <div class="filtros" role="group" aria-label="Filtros">
               <button type="button" class="chip" data-filtro="poca" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Poca gente</button>
               <button type="button" class="chip" data-filtro="apta" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Apta</button>
               <button type="button" class="chip" data-filtro="luz" aria-pressed="false"><span class="chip-marca" aria-hidden="true"></span>Con luz</button>
-            </div>
-            <div class="orden-fila">
               <p id="contador" class="contador">…</p>
-              <div class="orden" role="group" aria-label="Orden de la lista">
-                <button type="button" data-orden="gente" aria-pressed="true">Menos gente</button>
-                <button type="button" data-orden="cerca" aria-pressed="false">Más cerca</button>
-                <button type="button" data-orden="costa" aria-pressed="false">Por costa</button>
-              </div>
             </div>
             <div id="ubic" class="ubic" hidden>
               <p id="ubic-texto"></p>

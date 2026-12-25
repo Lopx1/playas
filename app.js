@@ -1,9 +1,8 @@
 // Pegamento: hora, estado, mapa, hoja, lista y ficha.
-import { h, hhmm, etiquetaDia, n0, redondeo, hace, vaciar, parseFecha, reducirMovimiento, metros, claveDiaMs, numeroDeClave, fechaDeClave, minutoDelDia, diaEnCriollo } from './util.js';
+import { h, hhmm, diaCorto, etiquetaDia, n0, redondeo, hace, vaciar, parseFecha, reducirMovimiento, metros, claveDiaMs, numeroDeClave, fechaDeClave, minutoDelDia, diaEnCriollo } from './util.js';
 import { icono, marcaNivel, marcaLugar } from './iconos.js';
 import { alturaSol, fase, FASE_TEXTO, luces, cuboUI, proximoCruce, UMBRAL_ATARDECE, UMBRAL_OSCURECE } from './sol.js';
 import { Datos, climaA, ZONAS } from './datos.js';
-const ZONA_CORTA = { oeste: 'Oeste', rambla: 'Rambla', ciudad_costa: 'C. de la Costa', costa_oro: 'Costa de Oro' };
 import { Mapa } from './mapa.js';
 import { genteA, horaPico, reportar, sePuedeMarcarLugar, GENTE_TEXTO } from './gente.js';
 import { ponerCodigo, marcasLeidas } from './directo/marcas.js';
@@ -12,11 +11,12 @@ import { Hoja } from './hoja.js';
 import { Lista } from './lista.js';
 import { cuerpoFicha, bloqueReporte, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
+import { Curva } from './curva.js';
 import { TIPOS, traerLugares, traerExtras, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
-for (const id of ['mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'capas', 'panel-capas', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
+for (const id of ['curva', 'mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'capas', 'panel-capas', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
 
 const S = {
   ahora: true,          // se mira el momento actual (el control en su primer punto, hoy)
@@ -50,6 +50,7 @@ const S = {
 const datos = new Datos();
 const mapa = new Mapa(R.mapa);
 const lista = new Lista({ ul: R.playas, contador: R.contador, vacio: R.vacio, anuncio: R.anuncio, alAbrir: (id) => abrirFicha(id, { origen: 'lista' }) });
+const curva = new Curva(R.curva);
 const hoja = new Hoja({ hoja: R.hoja, asa: R.asa, agarres: [R['cab-lista'], R['cab-ficha']], lista: R.scroll, cabeza: R.cabeza });
 hoja.ir('asomada', { silencio: true });
 document.documentElement.dataset.hoja = 'asomada';
@@ -60,12 +61,12 @@ const reducido = () => reducirMovimiento();
 R['ficha-volver'].append(icono('atras', { tam: 22 }));
 $('leyenda-banio').append(...[['precaucion', 'Mejor no bañarse'], ['no', 'No bañarse']].map(([n, t]) => h('li', { dataset: { nivel: n } }, marcaNivel(n, { tam: 16 }), t)));
 $('leyenda').append(...['Vacía', 'Poca', 'Bastante', 'Mucha'].map((t, i) => h('li', null, marcaNivel('g' + (i + 1), { tam: 16 }), t)));
-R.encuadrar.append(icono('encuadrar', { tam: 22 }));
-R.capas.append(icono('capas', { tam: 24 }));
+R.encuadrar.append(icono('encuadrar', { tam: 20 }));
+R.capas.append(icono('capas', { tam: 21 }));
 for (let i = 0; i < 7; i++) R.esqueleto.append(h('li', { clase: 'fila esq' }, h('span', { clase: 'esq-a' }), h('span', { clase: 'esq-b' }), h('span', { clase: 'esq-c' })));
 
 // ---------- hora y luz ----------
-const CIELO = [[20, '#c4d6d2'], [8, '#e5cf9b'], [1, '#e7a14f'], [-3, '#b7663f'], [-6, '#6b4a5e'], [-10, '#2c3047'], [-16, '#121722']];
+const CIELO = [[12, '#ffcf33'], [2, '#ff9350'], [-4, '#b0608f'], [-9, '#3f4f86'], [-14, '#24365c']];
 function colorCielo(alt) {
   if (alt >= CIELO[0][0]) return CIELO[0][1];
   for (let i = 0; i < CIELO.length - 1; i++) {
@@ -88,6 +89,15 @@ function pintarCielo() {
   const t0 = hoy ? Date.now() : +fechaDeClave(S.dia, 0), t1 = +fechaDeClave(S.dia, 1430), N = 48, paradas = [];
   for (let i = 0; i <= N; i++) paradas.push(`${colorCielo(alturaSol(new Date(t0 + (t1 - t0) * i / N)))} ${(i / N * 100).toFixed(2)}%`);
   R.hora.style.setProperty('--cielo', `linear-gradient(90deg, ${paradas.join(', ')})`);
+}
+
+/** La gente del día elegido, hora por hora, detrás del control: de la playa abierta o de toda la costa. */
+function pintarCurva() {
+  const est = datos.estado;
+  if (!est) return;
+  const hoy = S.dia === S.hoy, p = playaPorId(S.sel);
+  curva.pintar({ playas: p ? [p] : est.playas.filter((x) => !x.inhabilitada), una: !!p, dia: S.dia, desde: hoy ? Date.now() : +fechaDeClave(S.dia, 0), hasta: +fechaDeClave(S.dia, 1430), fecha: S.fecha,
+    clave: [est.generado, p?.id, S.dia, hoy ? Math.floor(Date.now() / 60000) : ''].join('|') });
 }
 
 let pendiente = 0;
@@ -137,16 +147,17 @@ function aplicarHora() {
   const cubo = cuboUI(f.alt);
   if (root.dataset.luz !== cubo) {
     root.dataset.luz = cubo;
-    document.querySelector('meta[name="theme-color"]').content = { dia: '#f5f0e3', tarde: '#f1dcc3', noche: '#12171c' }[cubo];
+    document.querySelector('meta[name="theme-color"]').content = { dia: '#ffffff', tarde: '#fff8f7', noche: '#0e1925' }[cubo];
   }
   root.style.setProperty('--luces', luces(f.alt).toFixed(3));
   mapa.setSol(f.alt);
 
   pintarCielo();
   sincronizarControl();
+  pintarCurva();
   pintarDias();
-  R['hora-texto'].textContent = S.ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}`;
-  R['hora-fase'].textContent = S.ahora ? `${hhmm(S.fecha)} · ${FASE_TEXTO[f.id]}` : FASE_TEXTO[f.id];
+  R['hora-texto'].textContent = S.ahora ? 'Ahora' : hhmm(S.fecha);
+  R['hora-fase'].textContent = S.ahora ? hhmm(S.fecha) : ''; // de día o de noche ya lo dicen los colores y, para lectores, el control
   R.hora.setAttribute('aria-valuetext', S.ahora ? 'Ahora' : `${etiquetaDia(S.fecha)} a las ${hhmm(S.fecha)}, ${FASE_TEXTO[f.id]}`);
   R['hora-ahora'].hidden = S.ahora || S.otroDia; // en otro día se vuelve con "Hoy"
   const aviso = avisoConfianza(S.dias);
@@ -195,8 +206,9 @@ function pintarDias() {
     vaciar(R.dias);
     for (const d of lista) {
       const fecha = fechaDeClave(d, 720);
-      const largo = diaEnCriollo(fecha).replace(/^el /, '');
-      const b = h('button', { type: 'button', clase: 'dia', dataset: { dia: d }, 'aria-pressed': 'false', 'aria-label': /^[a-záéíóú]+ \d+$/.test(largo) ? largo : null }, etiquetaDia(fecha));
+      const largo = d === S.hoy ? 'Hoy' : diaEnCriollo(fecha).replace(/^el /, '');
+      const [sem, num] = diaCorto(fecha);
+      const b = h('button', { type: 'button', clase: 'dia', dataset: { dia: d }, 'aria-pressed': 'false', 'aria-label': largo === 'mañana' ? `Mañana, ${sem} ${num}` : largo }, h('span', { clase: 'dia-s' }, d === S.hoy ? 'hoy' : sem), h('span', { clase: 'dia-n' }, num));
       b.addEventListener('click', () => elegirDia(d));
       R.dias.append(b);
     }
@@ -355,12 +367,12 @@ function pintarClima() {
   const c = climaA(est, S.zonaVista, S.fecha);
   const alt = alturaSol(S.fecha);
   vaciar(el);
-  el.append(h('span', { clase: 'clima-zona', 'aria-label': ZONAS[S.zonaVista] || 'Costa' }, ZONA_CORTA[S.zonaVista] || 'Costa'));
+  el.append(h('span', { clase: 'clima-zona' }, ZONAS[S.zonaVista] || 'Costa'));
   if (!c) { el.append(h('span', { clase: 'clima-dato' }, 'Sin pronóstico para esa hora')); return; }
-  el.append(
+  el.append(h('span', { clase: 'clima-datos' },
     h('span', { clase: 'clima-dato' }, iconoClima(c.codigo, alt < -1), `${n0(c.temp)}°`),
     h('span', { clase: 'clima-dato', 'aria-label': `Viento ${textoViento(c.viento, c.viento_dir)}` }, flechaViento(c.viento_dir, 15), `${n0(c.viento)} km/h`),
-    h('span', { clase: 'clima-dato', 'aria-label': `Índice UV ${redondeo(c.uv ?? 0)}` }, h('span', { clase: 'uv-rotulo' }, 'UV'), redondeo(c.uv ?? 0)));
+    h('span', { clase: 'clima-dato', 'aria-label': `Índice UV ${redondeo(c.uv ?? 0)}` }, h('span', { clase: 'uv-rotulo' }, 'UV'), n0(c.uv ?? 0))));
 }
 
 // ---------- avisos y pie ----------
@@ -711,7 +723,6 @@ function modoFicha(on) {
   R['panel-ficha'].hidden = !on;
   R['cab-lista'].hidden = on;
   R['cab-ficha'].hidden = !on;
-  R['clima-fila'].hidden = on;
   R.hoja.dataset.modo = on ? 'ficha' : 'lista';
 }
 
@@ -729,6 +740,8 @@ function abrirFicha(id, { origen = 'lista', desdeUrl = false } = {}) {
   if (!yaAbierta) S.volverA = origen === 'lista' ? previo : null;
   modoFicha(true);
   pintarFicha();
+  pintarCurva();
+  pintarClima();
   R.scroll.scrollTop = 0;
   document.title = `${p.nombre} · Playas del río`;
   mapa.seleccionar(id);
@@ -754,6 +767,7 @@ function cerrarFicha({ desdePop = false } = {}) {
   S.sel = null;
   S.firmaFicha = '';
   modoFicha(false);
+  pintarCurva();
   mapa.seleccionar(null);
   pintarLeyendaBanio();
   pintarLista();

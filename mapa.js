@@ -47,12 +47,13 @@ function estilo() {
       { id: 'calle-borde', type: 'line', source: 'om', 'source-layer': 'transportation', minzoom: 9, filter: ['all', SOLO_LINEA, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#cfc5a8', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 0.8, 13, 3.2, 16, 8, 19, 22] } },
       { id: 'calle-mayor', type: 'line', source: 'om', 'source-layer': 'transportation', minzoom: 9, filter: ['all', SOLO_LINEA, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fffdf6', 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 0.4, 13, 2, 16, 6, 19, 18] } },
       // parques y shoppings con el color de la gente y su borde; sin dato queda solo el borde
-      { id: 'zona', type: 'fill', source: 'zonas', minzoom: 10, paint: { 'fill-color': '#d6c9a4', 'fill-opacity': ['case', ['==', ['get', 'nivel'], 'g0'], 0, ['==', ['get', 'tipo'], 'shopping'], 0.75, 0.5] } },
-      { id: 'zona-borde', type: 'line', source: 'zonas', minzoom: 10, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.8, 17, 2.6], 'line-opacity': 0.75, 'line-dasharray': [3, 1.6] } },
+      { id: 'zona', type: 'fill', source: 'zonas', minzoom: 10, paint: { 'fill-color': '#d6c9a4', 'fill-opacity': ['case', ['==', ['get', 'nivel'], 'g0'], 0, ['==', ['get', 'tipo'], 'shopping'], 0.55, 0.26] } },
+      { id: 'zona-borde', type: 'line', source: 'zonas', minzoom: 10, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.8, 17, 2.6], 'line-opacity': 0.38 } },
       // la costa, tal como la ve la luz
+      { id: 'arena-aire', type: 'line', source: 'playas', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 7, 12, 9, 15, 5], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 1, 15, 0] } },
       { id: 'arena', type: 'fill', source: 'playas', paint: { 'fill-color': '#d9c48f', 'fill-opacity': 0.96 } },
-      { id: 'arena-borde', type: 'line', source: 'playas', layout: { 'line-join': 'round' }, paint: { 'line-color': '#d9c48f', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 13, 4, 17, 3], 'line-opacity': 1 } },
-      { id: 'arena-contorno', type: 'line', source: 'playas', minzoom: 12, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 15, 1.4, 18, 2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13, 0.7] } },
+      { id: 'arena-borde', type: 'line', source: 'playas', layout: { 'line-join': 'round' }, paint: { 'line-color': '#d9c48f', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 4, 12, 5, 17, 2], 'line-opacity': 1 } },
+      { id: 'arena-contorno', type: 'line', source: 'playas', minzoom: 12, layout: { 'line-join': 'round' }, paint: { 'line-color': '#4b4635', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 15, 1.4, 18, 2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 0.35] } },
       { id: 'rambla-brillo', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'si'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': SODIO, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 14, 18, 30], 'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 9, 18, 16], 'line-opacity': 0 } },
       { id: 'rambla-no', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'no'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b8ae93', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.4, 18, 5] } },
       { id: 'rambla-sd', type: 'line', source: 'rambla', filter: ['==', ['get', 'luz'], 'sin_dato'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#9d9478', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2, 18, 3.5], 'line-dasharray': [0.4, 2.2], 'line-opacity': 0.8 } },
@@ -65,20 +66,20 @@ function estilo() {
       { id: 'barrio-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 10.5, maxzoom: 16, filter: ['match', ['get', 'class'], ['suburb', 'neighbourhood', 'quarter', 'hamlet', 'isolated_dwelling'], true, false], layout: { 'text-field': ['upcase', NOMBRE], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 13], 'text-letter-spacing': 0.14, 'text-max-width': 7, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#7a6f52', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.2, 'text-opacity': 0.92 } },
       { id: 'ciudad-nombre', type: 'symbol', source: 'om', 'source-layer': 'place', minzoom: 7, filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': NOMBRE, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11, 12, 16], 'text-max-width': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 50] }, paint: { 'text-color': '#4b4635', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.6 } },
       // lo elegido: contorno entero, con un borde claro por fuera para que se lea sobre cualquier fondo
-      { id: 'eleccion-luz', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#fffdf4', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 10], 'line-opacity': 0.95 } },
-      { id: 'eleccion', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#26241c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 15, 4.5] } },
-      { id: 'eleccion-punto', type: 'circle', source: 'eleccion', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 20, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3.5, 'circle-stroke-color': '#26241c' } },
+      { id: 'eleccion-luz', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 15, 8], 'line-opacity': 1 } },
+      { id: 'eleccion', type: 'line', source: 'eleccion', filter: SOLO_POLI, layout: { 'line-join': 'round' }, paint: { 'line-color': '#0d1b26', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 3] } },
+      { id: 'eleccion-punto', type: 'circle', source: 'eleccion', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 20, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3.5, 'circle-stroke-color': '#0d1b26' } },
       // ferias, shoppings y lugares: debajo de las playas, que son lo principal
       ...[['lugares-barrio', ZOOM_FERIAS, ['==', ['get', 'lejos'], 0]], ['lugares', 9.4, ['==', ['get', 'lejos'], 1]]].map(([id, minzoom, filter]) => ({
         id, type: 'symbol', source: 'lugares', minzoom, filter,
         layout: { 'icon-image': ['concat', 'lugar-', ['get', 'tipo'], '-', ['get', 'nivel']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.62, 12, 0.8, 15, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 13, true], 'icon-padding': 1, 'symbol-sort-key': ['get', 'prio'],
           'text-field': ['step', ['zoom'], '', id === 'lugares' ? 12.5 : 14, ['get', 'nombre']], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 9, 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1.15, 'text-optional': true },
-        paint: { 'icon-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.42, 1], 'text-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.6, 1], 'text-color': '#26241c', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.5 },
+        paint: { 'icon-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.42, 1], 'text-opacity': ['case', ['==', ['get', 'cerrado'], 1], 0.6, 1], 'text-color': '#0d1b26', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.5 },
       })),
       // marcadores de playas
-      { id: 'sel-anillo', type: 'circle', source: 'marcas', filter: ['==', ['get', 'sel'], 1], paint: { 'circle-radius': 22, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3, 'circle-stroke-color': '#26241c' } },
+      { id: 'sel-anillo', type: 'circle', source: 'marcas', filter: ['==', ['get', 'sel'], 1], paint: { 'circle-radius': 22, 'circle-color': '#000', 'circle-opacity': 0, 'circle-stroke-width': 3, 'circle-stroke-color': '#0d1b26' } },
       { id: 'marcas', type: 'symbol', source: 'marcas', layout: { 'icon-image': ['concat', 'nivel-', ['get', 'nivel']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'sel'], 1], 0.7, 0.5], 11, ['case', ['==', ['get', 'sel'], 1], 0.9, 0.62], 13, ['case', ['==', ['get', 'sel'], 1], 1.1, 0.85], 15, ['case', ['==', ['get', 'sel'], 1], 1.25, 1]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'prio'] }, paint: {} },
-      { id: 'nombres', type: 'symbol', source: 'marcas', layout: { 'text-field': ['get', 'nombre'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 13, 13, 16, 15], 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 15, 1.35], 'text-max-width': 7, 'text-padding': 3, 'symbol-sort-key': ['get', 'prio'] }, paint: { 'text-color': '#26241c', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.8 } },
+      { id: 'nombres', type: 'symbol', source: 'marcas', layout: { 'text-field': ['get', 'nombre'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 13, 13, 16, 15], 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 15, 1.35], 'text-max-width': 7, 'text-padding': 3, 'symbol-sort-key': ['get', 'prio'] }, paint: { 'text-color': '#0d1b26', 'text-halo-color': '#f6f1e2', 'text-halo-width': 1.8 } },
       // avisos para bañarse: recién al acercarse, para no tapar lo principal, que es la gente
       { id: 'avisos', type: 'symbol', source: 'marcas', minzoom: ZOOM_AVISOS, filter: ['match', ['get', 'banio'], ['no', 'precaucion'], true, false], layout: { 'icon-image': ['concat', 'banio-', ['get', 'banio']], 'icon-size': ['interpolate', ['linear'], ['zoom'], ZOOM_AVISOS, 0.8, 15, 1], 'icon-offset': [21, -13], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'prio'] }, paint: {} },
       { id: 'yo-halo', type: 'circle', source: 'yo', paint: { 'circle-radius': 16, 'circle-color': '#2f6fd0', 'circle-opacity': 0.22 } },
@@ -265,7 +266,7 @@ export class Mapa extends EventTarget {
     const caja = forma && this.caja(forma); // con contorno, el cartel va por encima para no taparlo
     if (caja) lonlat = [(caja[0] + caja[2]) / 2, caja[3]];
     this.cerrarCartel();
-    const c = new ml.Popup({ maxWidth: '316px', offset: caja ? 8 : 14, className: 'cartel', closeButton: false, focusAfterOpen: false, anchor: 'bottom' }).setLngLat(lonlat).setDOMContent(nodo).addTo(this.map);
+    const c = new ml.Popup({ maxWidth: `${Math.min(316, this.el.clientWidth - this._relleno().left - 76)}px`, offset: caja ? 8 : 14, className: 'cartel', closeButton: false, focusAfterOpen: false, anchor: 'bottom' }).setLngLat(lonlat).setDOMContent(nodo).addTo(this.map);
     this.cartel = c;
     this._acomodarCartel(c);
     c.on('close', () => { if (this.cartel === c) this.cartel = null; alCerrar?.(); });
@@ -287,7 +288,7 @@ export class Mapa extends EventTarget {
     if (!r) return;
     const arriba = Math.max(caja.top + 12, ...[...document.querySelectorAll('.leyenda:not([hidden])')].map((x) => x.getBoundingClientRect().bottom + 8));
     const abajo = caja.bottom - rel.bottom - 34; // deja a la vista el ícono al que apunta
-    const izq = caja.left + rel.left + 10, der = caja.right - 10;
+    const izq = caja.left + rel.left + 10, der = caja.right - 64; // a la derecha van los botones
     const dy = r.top < arriba ? r.top - arriba : r.bottom > abajo ? Math.min(r.bottom - abajo, r.top - arriba) : 0;
     const dx = r.left < izq ? r.left - izq : r.right > der ? r.right - der : 0;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) this.map.panBy([dx, dy], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260 });
@@ -361,7 +362,7 @@ export class Mapa extends EventTarget {
     const m = this.map;
     const noche = cubo === 'noche';
     const col = coloresNivel(cubo === 'dia' ? 30 : cubo === 'tarde' ? 0 : -20);
-    const borde = noche ? '#0b0f12' : cubo === 'tarde' ? '#fff0da' : '#fffdf4';
+    const borde = noche ? '#08121e' : cubo === 'tarde' ? '#fffaf6' : '#ffffff';
     const signo = { g1: noche ? '#03201a' : '#ffffff', g2: '#1d2600', g3: '#2b1500', g4: noche ? '#2e0300' : '#ffffff', g0: noche ? '#f2ecd8' : '#4a4535' };
     for (const n of Object.keys(signo)) {
       const img = pintarMarca(n, { relleno: col[n], signo: signo[n], borde, px: 28, ratio: 2 });
@@ -372,9 +373,9 @@ export class Mapa extends EventTarget {
     for (const tipo of Object.keys(LUGAR)) for (const n of Object.keys(signo)) {
       const id = `lugar-${tipo}-${n}`;
       if (m.hasImage(id)) m.removeImage(id);
-      m.addImage(id, pintarLugar(tipo, { relleno: col[n], signo: signo[n], borde: tipo === 'especial' ? (noche ? '#ff8cc3' : '#b3246f') : borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
+      m.addImage(id, pintarLugar(tipo, { relleno: col[n], signo: signo[n], borde: tipo === 'especial' ? (noche ? '#f08be6' : '#a3269b') : borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
     }
-    for (const [n, relleno, signoN] of [['precaucion', '#f1c40f', '#2e2400'], ['no', noche ? '#f06a57' : '#d1412f', noche ? '#2e0700' : '#ffffff']]) {
+    for (const [n, relleno, signoN] of [['precaucion', '#ffd02e', '#2e2400'], ['no', noche ? '#ff5c62' : '#e12d39', noche ? '#2e0700' : '#ffffff']]) {
       const id = 'banio-' + n;
       if (m.hasImage(id)) m.removeImage(id);
       m.addImage(id, pintarMarca(n, { relleno, signo: signoN, borde, px: 24, ratio: 2 }), { pixelRatio: 2 });
@@ -401,6 +402,7 @@ export class Mapa extends EventTarget {
     pp('calle-mayor', 'line-color', p.calleMayor);
     const colorNivel = ['match', ['feature-state', 'nivel'], 'g1', n.g1, 'g2', n.g2, 'g3', n.g3, 'g4', n.g4, n.g0];
     pp('arena', 'fill-color', colorNivel);
+    pp('arena-aire', 'line-color', p.halo);
     m.setPaintProperty('arena-borde', 'line-color', colorNivel);
     pp('zona', 'fill-color', ['match', ['get', 'nivel'], 'g1', n.g1, 'g2', n.g2, 'g3', n.g3, 'g4', n.g4, n.g0]);
     for (const id of ['zona-borde', 'arena-contorno']) pp(id, 'line-color', p.texto);
@@ -420,9 +422,9 @@ export class Mapa extends EventTarget {
     for (const id of ['lugares', 'lugares-barrio']) { pp(id, 'text-color', p.texto); pp(id, 'text-halo-color', p.halo); }
     pp('nombres', 'text-color', p.texto);
     pp('nombres', 'text-halo-color', p.halo);
-    for (const id of ['sel-anillo', 'eleccion-punto']) pp(id, 'circle-stroke-color', alt < -4 ? '#ffffff' : '#26241c');
-    pp('eleccion', 'line-color', alt < -4 ? '#ffffff' : '#26241c');
-    pp('eleccion-luz', 'line-color', alt < -4 ? '#0b0f12' : '#fffdf4');
+    for (const id of ['sel-anillo', 'eleccion-punto']) pp(id, 'circle-stroke-color', alt < -4 ? '#ffffff' : '#0d1b26');
+    pp('eleccion', 'line-color', alt < -4 ? '#ffffff' : '#0d1b26');
+    pp('eleccion-luz', 'line-color', alt < -4 ? '#08121e' : '#ffffff');
   }
 
   // ---- cámara ----

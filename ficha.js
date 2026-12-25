@@ -1,12 +1,13 @@
 // Ficha de playa: todo se arma con nodos de texto (nada de innerHTML con datos de la API).
 import { genteA, GENTE_TEXTO, sePuedeMarcar } from './gente.js';
-import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, numeroDia, diaEnCriollo, indiceHoras, kmTexto } from './util.js';
+import { h, hhmm, hace, etiquetaDia, n0, n1, redondeo, parseFecha, puntoCardinal, numeroDia, diaEnCriollo, kmTexto } from './util.js';
 import { icono, marcaNivel, marcaLugar, bandera, lampara, BANDERA_TEXTO } from './iconos.js';
 import { climaA, horasDe, ZONAS } from './datos.js';
 import { alturaSol, cuboUI, FASE_TEXTO, fase } from './sol.js';
 import { LUZ_TEXTO } from './lista.js';
 import { banioA } from './dia.js';
 import { textoGente } from './lugares.js';
+import { escena } from './escena.js';
 
 const LIMITE_ENTERO = 500, LIMITE_MEDIA = 200;
 
@@ -44,40 +45,20 @@ export function resumenFicha(p, { otroDia, fecha }) {
   return { nivel: b.nivel, marca: b.nivel, texto: b.titulo };
 }
 
-/** Las horas de una lista que caen en el día elegido; hoy, desde la hora actual (la de hace menos de una hora incluida). */
-function horasDelDia(lista, ctx) {
-  const ix = indiceHoras(lista), dia = numeroDia(+ctx.fecha), desde = ctx.otroDia ? -Infinity : Date.now() - 3600000;
-  const out = [];
-  for (let i = 0; i < ix.ms.length && out.length < 24; i++) if (ix.ms[i] > desde && numeroDia(ix.ms[i]) === dia) out.push({ x: ix.it[i], ms: ix.ms[i] });
-  return out;
-}
-
 function bloqueGente(p, ctx) {
   const g = genteA(p, ctx.fecha, ctx.ahora), est = p.gente?.estimada;
   if (!g.nivel && !g.oficial) return h('p', { clase: 'gente gente-sin' }, 'Cantidad de gente: sin dato');
-  const horas = horasDelDia(est?.horas, ctx);
-  let elegida = 0, md = Infinity;
-  horas.forEach((x, i) => { const d = Math.abs(x.ms - ctx.fecha); if (d < md) { md = d; elegida = i; } });
-  const barras = horas.map(({ x, ms }, i) => {
-    const t = new Date(ms), hh = hhmm(t).slice(0, 2);
-    const b = h('button', { type: 'button', clase: 'gb' + (i === elegida ? ' es-sel' : ''), dataset: { gente: x.nivel }, estilo: { '--a': `${Math.max(5, Math.sqrt(x.indice) * 100).toFixed(0)}%` },
-      'aria-label': `${etiquetaDia(t)} ${hhmm(t)}: ${GENTE_TEXTO[x.nivel].toLowerCase()}`, 'aria-pressed': String(i === elegida) },
-      h('span', { clase: 'gb-barra' }), h('span', { clase: 'gb-h' }, Number(hh) % 4 === 0 ? hh : ''));
-    b.addEventListener('click', () => ctx.irAHora(t));
-    return b;
-  });
   const origen = g.oficial ? 'Dato oficial de la Intendencia.'
-    : g.reporte ? `Lo marcó ${g.reporte.personas === 1 ? 'alguien' : g.reporte.personas + ' personas'} en la playa, ${hace(new Date(g.reporte.hora))}. Las barras son la estimación.`
+    : g.reporte ? `Lo marcó ${g.reporte.personas === 1 ? 'alguien' : g.reporte.personas + ' personas'} en la playa, ${hace(new Date(g.reporte.hora))}. La curva de horas es la estimación.`
     : !est ? ''
     : est.base === 'uso' ? `Estimación, no un conteo: según seis veranos de viajes en ómnibus, la basura de la playa, la hora, el día y el clima.${g.confianza === 'baja' ? ' Acá es menos precisa.' : ''}`
       : p.departamento === 'Montevideo' ? 'Estimación poco precisa: no hay datos de uso propios, se calcula como la playa vecina.'
       : 'Estimación poco precisa: en Canelones no hay datos de uso, se calcula por la población cercana, la hora, el día y el clima.';
   return h('section', { clase: 'gente gente-con', dataset: { gente: g.nivel }, 'aria-label': 'Cantidad de gente' },
-    h('div', { clase: 'gente-cab' }, marcaNivel('g' + g.nivel, { tam: 44 }),
-      h('div', null, h('span', { clase: 'gente-rotulo' }, ctx.ahora ? 'Gente ahora' : `Gente · ${etiquetaDia(ctx.fecha)} ${hhmm(ctx.fecha)}`),
-        h('strong', { clase: 'gente-detalle' }, g.oficial?.detalle || GENTE_TEXTO[g.nivel]))),
-    barras.length ? h('div', { clase: 'gente-barras', role: 'group', 'aria-label': 'Gente estimada por hora' }, ...barras) : null,
-    h('p', { clase: 'gente-nota' }, origen));
+    g.nivel ? escena(p, g, ctx.fecha) : null,
+    h('p', { clase: 'gente-cab' }, marcaNivel('g' + g.nivel, { tam: 34 }), h('strong', { clase: 'gente-detalle' }, g.oficial?.detalle || GENTE_TEXTO[g.nivel]),
+      h('span', { clase: 'gente-cuando' }, ctx.ahora ? 'ahora' : `${etiquetaDia(ctx.fecha).toLowerCase()} a las ${hhmm(ctx.fecha)}`)),
+    h('p', { clase: 'gente-nota' }, origen, g.nivel ? ' El dibujo es ilustrativo.' : ''));
 }
 
 /** "¿Estás ahí?": lo que marca la gente corrige la estimación. */
@@ -189,10 +170,10 @@ function tiraClima(p, ctx) {
     const lluvia = Number(x.lluvia_prob);
     const b = h('button', { type: 'button', clase: 'hcol' + (i === elegida ? ' es-sel' : ''), dataset: { luz: cuboUI(alt), t: x.t.toISOString() },
       'aria-label': `${etiquetaDia(x.t)} ${hhmm(x.t)}: ${n0(x.temp)} grados${lluvia >= 10 ? `, ${n0(lluvia)} % de lluvia` : ''}`, 'aria-pressed': String(i === elegida) },
-      h('span', { clase: 'hcol-h' }, hhmm(x.t).slice(0, 2) + (hhmm(x.t).slice(0, 2) === '00' ? ' h' : '')),
+      h('span', { clase: 'hcol-h' }, hhmm(x.t).slice(0, 2)),
       iconoClima(x.codigo, alt < -1),
       h('span', { clase: 'hcol-t' }, `${n0(x.temp)}°`),
-      h('span', { clase: 'hcol-ll' + (lluvia >= 10 ? '' : ' nada') }, lluvia >= 10 ? `${n0(lluvia)}%` : '·'));
+      h('span', { clase: 'hcol-ll' + (lluvia >= 10 ? '' : ' nada') }, lluvia >= 10 ? `${n0(lluvia)}%` : ''));
     b.addEventListener('click', () => ctx.irAHora(x.t));
     return b;
   });
@@ -255,7 +236,7 @@ function servicios(p) {
   return seccion('Servicios cerca', 'según OpenStreetMap',
     h('ul', { clase: 'servicios' }, ...SERV.map(([k, ic, nom]) => {
       const n = Number(s[k]) || 0;
-      return h('li', { clase: 'serv' + (n ? '' : ' nada') }, icono(ic, { tam: 22 }), h('span', { clase: 'serv-n' }, n ? n0(n) : '—'), h('span', { clase: 'serv-nom' }, nom));
+      return h('li', { clase: 'serv' + (n ? '' : ' nada') }, icono(ic, { tam: 22 }), h('span', { clase: 'serv-nom' }, nom), h('span', { clase: 'serv-n' }, n ? n0(n) : '—'));
     })));
 }
 

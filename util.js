@@ -23,6 +23,11 @@ export function etiquetaDia(d, ref = new Date()) {
   if (dif === -1) return 'Ayer';
   return fDiaCorto.format(d).replace('.', '');
 }
+/** ['sáb', '26'] para la tira de días. */
+export function diaCorto(d) {
+  const p = Object.fromEntries(fDiaCorto.formatToParts(d).map((x) => [x.type, x.value]));
+  return [p.weekday.replace('.', ''), p.day];
+}
 export const fechaLarga = (d) => fFechaLarga.format(d);
 
 // Uruguay es UTC-3 todo el año: los días se calculan con cuentas, sin pasar por Intl cuadro a cuadro.

@@ -31,13 +31,14 @@ const T = {
   rayos: [['path', { d: 'M15.2 10.6l-1.1 1.7M17.8 10.8v2.2M20.4 10.6l1.1 1.7' }]],
 };
 
+const ARO = 'M12 2.4a9.6 9.6 0 1 0 0 19.2 9.6 9.6 0 1 0 0-19.2z';
 // Formas del marcador de estado (caja 24). La forma y el signo distinguen sin usar el color.
 export const NIVEL = {
-  // gente: de uno a cuatro puntos, como un dado
-  g1: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M12 12h.01', nombre: 'un punto', punto: 4.2 },
-  g2: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M8 12h.01M16 12h.01', nombre: 'dos puntos', punto: 4.2 },
-  g3: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M12 7.6h.01M7.8 15h.01M16.2 15h.01', nombre: 'tres puntos', punto: 4.2 },
-  g4: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M8.400 8.400h.01M15.600 8.400h.01M8.400 15.600h.01M15.600 15.600h.01', nombre: 'cuatro puntos', punto: 4.2 },
+  // gente: una sombrilla vista de arriba que se llena por cuartos
+  g1: { forma: ARO, cuarto: 'M12 12V5a7 7 0 0 1 7 7z' },
+  g2: { forma: ARO, cuarto: 'M12 5a7 7 0 0 1 0 14z' },
+  g3: { forma: ARO, cuarto: 'M12 12V5a7 7 0 1 1-7 7z' },
+  g4: { forma: ARO, cuarto: 'M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z' },
   g0: { forma: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', signo: 'M8 12h8', nombre: 'raya' },
   si: { forma: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', signo: 'M7.2 12.4l3.3 3.4 6.4-7.2', nombre: 'tilde' },
   precaucion: { forma: 'M12 2.4c.7 0 1.3.4 1.7 1l8 14.4c.8 1.4-.2 3.2-1.8 3.2H4.1c-1.600 0-2.600-1.800-1.800-3.200l8-14.400c.4-.6 1-1 1.700-1z', signo: 'M12 9v5.2M12 17.6v.1', nombre: 'signo de atención' },
@@ -98,9 +99,7 @@ export function marcaNivel(nivel, { tam = 22, clase = '' } = {}) {
   const n = NIVEL[nivel] || NIVEL.sin_dato;
   const svg = crear('svg', { viewBox: '0 0 24 24', width: tam, height: tam, 'aria-hidden': 'true', focusable: 'false', class: `marca marca-${nivel} ${clase}`.trim() });
   svg.append(crear('path', { d: n.forma, class: 'marca-forma' }));
-  const signo = crear('path', { d: n.signo, class: 'marca-signo' });
-  if (n.punto) signo.style.strokeWidth = n.punto;
-  svg.append(signo);
+  svg.append(crear('path', n.cuarto ? { d: n.cuarto, class: 'marca-cuarto' } : { d: n.signo, class: 'marca-signo' }));
   return svg;
 }
 
@@ -133,11 +132,19 @@ export function pintarMarca(nivel, { px = 26, ratio = 2, relleno, signo, borde, 
   const g = c.getContext('2d');
   g.scale((px * ratio) / 24, (px * ratio) / 24);
   const n = NIVEL[nivel] || NIVEL.sin_dato;
-  const forma = new Path2D(n.forma), marca = new Path2D(n.signo);
+  const forma = new Path2D(n.forma);
   g.lineJoin = g.lineCap = 'round';
+  if (n.cuarto) { // aro y cuartos del color de la gente sobre fondo liso
+    g.lineWidth = 4.8; g.strokeStyle = borde; g.stroke(forma);
+    g.fillStyle = borde; g.fill(forma);
+    g.lineWidth = 2.4; g.strokeStyle = relleno; g.stroke(forma);
+    g.fillStyle = relleno; g.fill(new Path2D(n.cuarto));
+    return g.getImageData(0, 0, c.width, c.height);
+  }
+  const marca = new Path2D(n.signo);
   g.lineWidth = 2.6; g.strokeStyle = borde; g.stroke(forma);
   g.fillStyle = relleno; g.fill(forma);
   g.lineWidth = 1.6; g.strokeStyle = borde; g.stroke(forma);
-  g.lineWidth = n.punto || 2.8; g.strokeStyle = signo; g.stroke(marca);
+  g.lineWidth = 2.8; g.strokeStyle = signo; g.stroke(marca);
   return g.getImageData(0, 0, c.width, c.height);
 }

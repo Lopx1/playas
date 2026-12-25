@@ -30,8 +30,9 @@ export class Lista {
       marca,
       h('span', { clase: 'fila-cuerpo' }, nombre, h('span', { clase: 'fila-estado' }, titulo, motivo)),
       h('span', { clase: 'fila-luz' }, luzIco, luzTxt, dist));
-    const li = h('li', { clase: 'fila', dataset: { id: p.id } }, btn);
-    return { li, btn, marca, nombre, titulo, motivo, luzIco, luzTxt, dist, firma: '' };
+    const grupo = h('h3', { clase: 'fila-grupo', hidden: true });
+    const li = h('li', { clase: 'fila', dataset: { id: p.id } }, grupo, btn);
+    return { li, btn, grupo, marca, nombre, titulo, motivo, luzIco, luzTxt, dist, firma: '' };
   }
 
   /** ctx: { orden: 'gente'|'cerca'|'costa', filtros: {poca, apta, luz}, pos, sel, fecha, ahora, otroDia } */
@@ -46,12 +47,13 @@ export class Lista {
       const nivel = banio.nivel;
       const g = genteA(p, ctx.fecha, ctx.ahora);
       p._g = g;
-      const firma = [p.nombre, nivel, banio.titulo, g.nivel, !!g.reporte, g.oficial?.detalle, p.luz.rambla].join('|');
+      const firma = [ctx.otroDia, p.nombre, nivel, banio.titulo, g.nivel, !!g.reporte, g.oficial?.detalle, p.luz.rambla].join('|');
       if (firma !== f.firma) {
         f.firma = firma;
         f.nombre.textContent = p.nombre;
         f.titulo.textContent = g.oficial?.detalle || GENTE_TEXTO[g.nivel] + (g.reporte ? ' · visto recién' : '');
-        f.motivo.textContent = banio.titulo || '';
+        f.motivo.textContent = ctx.otroDia && !p.inhabilitada ? '' : banio.titulo || ''; // de otro día lo dice una sola vez la nota de arriba
+        f.li.dataset.visto = g.oficial || g.reporte ? 'si' : 'no';
         f.marca.replaceChildren(marcaNivel('g' + g.nivel, { tam: 26 }));
         f.luzIco.replaceChildren(lampara(p.luz.rambla, { tam: 18 }));
         f.luzTxt.textContent = LUZ_TEXTO[p.luz.rambla] || LUZ_TEXTO.sin_dato;
@@ -82,12 +84,27 @@ export class Lista {
       this.ordenPrevio = clave;
     }
 
+    this._grupos(ord, orden === 'gente');
     const n = playas.filter((p) => p._pasa).length;
     const hayFiltro = filtros.poca || (filtros.apta && !ctx.otroDia) || filtros.luz; // el baño no se sabe de otro día: ese filtro no filtra
     this.contador.textContent = hayFiltro ? `${n} de ${playas.length} playas` : `${playas.length} playas`;
     this.vacio.hidden = n > 0;
     this.ul.hidden = n === 0;
     return n;
+  }
+
+  /** Con el orden por gente, cada nivel lleva su título y cuántas playas tiene. */
+  _grupos(ord, van) {
+    this.ul.dataset.grupos = van ? 'si' : 'no';
+    const cuantas = {};
+    for (const p of ord) if (p._pasa) cuantas[p._g.nivel] = (cuantas[p._g.nivel] || 0) + 1;
+    let previo = null;
+    for (const p of ord) {
+      const f = this.filas.get(p.id), primera = van && p._pasa && p._g.nivel !== previo;
+      if (p._pasa) previo = p._g.nivel;
+      f.grupo.hidden = !primera;
+      if (primera) f.grupo.replaceChildren(GENTE_TEXTO[p._g.nivel], h('span', null, ` ${cuantas[p._g.nivel]}`));
+    }
   }
 
   anunciar(texto) { this.anuncio.textContent = texto; }
