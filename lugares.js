@@ -53,7 +53,18 @@ export function estadoLugar(l, fecha) {
 
 // ---- cuánta gente ----
 const NIVELES = [[0.25, 1], [0.5, 2], [0.75, 3]]; // parte de la hora más llena; más que eso, 4
-const FIESTAS = [['12-01', '12-09'], ['12-10', '12-23'], ['12-26', '12-30']];
+// Alrededor de Navidad y Reyes. Mismo orden que TRAMOS de medir_lugares.py; cada lugar trae su multiplicador por tramo.
+const FIESTAS = [['12-01', '12-09'], ['12-10', '12-19'], ['12-20', '12-23'], ['12-26', '12-26'], ['12-27', '12-30'], ['01-02', '01-03'], ['01-04', '01-05'], ['01-07', '01-09']];
+
+// Día de la Madre, del Padre y del Niño: [mes, qué domingo]. La Cámara de Comercio a veces los corre: revisarlos cada año.
+const REGALOS = [['05', 2], ['07', 2], ['08', 3]];
+/** Multiplicador de los seis días antes de esas fechas. El día siguiente ya es normal (herramientas/medir_fechas.py). */
+function factorRegalo(regalo, clave) {
+  const d = Number(clave.slice(8)), k = REGALOS.findIndex(([m]) => m === clave.slice(5, 7));
+  if (!regalo || k < 0) return 1;
+  const primero = ((((d - diaSemana(clave) - 1) % 7) + 7) % 7) + 1, faltan = primero + 7 * (REGALOS[k][1] - 1) - d;
+  return faltan >= 1 && faltan <= 6 ? regalo[k] : 1;
+}
 
 /** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
 export function climaDe(l, fecha, zonas) {
@@ -109,6 +120,7 @@ function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {})
       i = curva[hora];
       const f = g.fiestas ? FIESTAS.findIndex(([a, b]) => md >= a && md <= b) : -1;
       if (f >= 0) i *= g.fiestas[f];
+      i *= factorRegalo(g.regalo, clave);
       // entre semana el clima casi no cambia los shoppings, y los barrios ningún día: no mejoró la cuenta
       const m = l.tipo === 'barrio' ? null : l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
       if (m) i *= factorClima(clima, m, climaDe(l, fecha, zonas), clave, hora);

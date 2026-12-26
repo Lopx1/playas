@@ -528,6 +528,7 @@ function cuerpoCartel(l) {
     l.tipo === 'evento' ? h('p', { clase: 'cartel-h' }, 'Puede juntar mucha gente y autos en la zona.') : null,
     (l.cuando || l.tipo !== 'parque') && !(l.tipo === 'barrio' && g.nivel) ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
     g.nivel && !g.reporte ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
+    S.otroDia || S.marcando || !l.maps ? null : h('p', { clase: 'cartel-p' }, h('a', { href: l.maps, target: '_blank', rel: 'noopener noreferrer' }, 'Ver gente en vivo en Google Maps')),
     marcar && !S.marcando ? botonMarcar(l) : null,
     ...(S.otroDia || S.marcando ? [] : camarasCartel(l.id, camarasAbiertas, () => mapa.acomodar())),
     marcar && S.marcando ? null : h('p', { clase: 'cartel-p' },
