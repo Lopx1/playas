@@ -46,12 +46,13 @@ export const NIVEL = {
   sin_dato: { forma: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', signo: 'M8 12h8', nombre: 'raya' },
 };
 
-// Lugares: cuadrados, para que no se confundan con las playas, que son redondas. Toldo, estrella, bolsa y banderín.
+// Lugares: cuadrados, para que no se confundan con las playas, que son redondas. Toldo, estrella, bolsa, edificios y banderín.
 export const LUGAR = {
   feria: 'M6.500 11.500V17.500h11V11.500M5.500 7h13l1 3.200c0 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.100 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0c-.4 1.500-2.500 1.500-2.500 0z',
   especial: 'M12 5.600l1.900 4.100 4.500.5-3.300 3 .9 4.400-4-2.200-4 2.200.9-4.400-3.300-3 4.500-.5z',
   evento: 'M9.500 16.500V7l7.500-1.600v9.600M9.500 16.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM17 15a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   shopping: 'M7 9.500h10l.8 8.300H6.200zM9.300 9.300V8.200a2.700 2.700 0 0 1 5.400 0v1.100',
+  barrio: 'M5.500 18.500h13M7 18.500V9h4.500v9.500M11.500 18.500V5.500H17v13M14.200 8.500v.1M14.200 11.500v.1M14.200 14.500v.1M9.200 12v.1M9.200 15v.1',
   parque: 'M12 18.500v-5M12 13.500a4.600 4.600 0 0 1-3-8 3.400 3.400 0 0 1 6 0 4.600 4.600 0 0 1-3 8zM9 18.500h6',
   interes: 'M8 18.500V5.800M8 6.300h8.800l-2.300 3 2.300 3H8',
 };

@@ -10,6 +10,7 @@ export const TIPOS = {
   especial: { nombre: 'Ferias especiales' },
   evento: { nombre: 'Eventos grandes' },
   shopping: { nombre: 'Shoppings' },
+  barrio: { nombre: 'Centro y barrios' },
   parque: { nombre: 'Parques' },
   interes: { nombre: 'Para visitar' },
 };
@@ -104,12 +105,12 @@ function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {})
     i = h ? demanda(h) : null;
   } else {
     const curva = g.curva[md === '01-06' || dia === 0 ? 2 : dia === 6 ? 1 : 0]; // Reyes se mueve como un domingo
-    if (curva) {
+    if (curva && curva[hora] != null) { // en los barrios solo hay cuenta de 9 a 22
       i = curva[hora];
       const f = g.fiestas ? FIESTAS.findIndex(([a, b]) => md >= a && md <= b) : -1;
       if (f >= 0) i *= g.fiestas[f];
-      // entre semana el clima casi no cambia los shoppings: no mejoró la cuenta
-      const m = l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
+      // entre semana el clima casi no cambia los shoppings, y los barrios ningún día: no mejoró la cuenta
+      const m = l.tipo === 'barrio' ? null : l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
       if (m) i *= factorClima(clima, m, climaDe(l, fecha, zonas), clave, hora);
     }
   }
@@ -118,7 +119,7 @@ function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {})
 }
 
 /** "Casi vacía" para una feria, "Casi vacío" para un parque o un shopping. */
-export const textoGente = (l, texto) => (l.tipo === 'feria' || l.tipo === 'especial' ? texto : texto.replace('vacía', 'vacío'));
+export const textoGente = (l, texto) => (l.fem || l.tipo === 'feria' || l.tipo === 'especial' ? texto : texto.replace('vacía', 'vacío'));
 
 /** De dónde sale el color, en criollo. */
 export function origenGente(l) {
@@ -126,6 +127,7 @@ export function origenGente(l) {
   if (t === 'feria') return 'Estimación por la hora, el tamaño de la feria y la lluvia, según los boletos de ómnibus.';
   if (t === 'prueba') return 'Estimación por la hora en que la gente sale a pasear, la lluvia y las nubes.';
   if (t === 'clima') return 'Estimación por la hora, el día y el clima.';
+  if (l.tipo === 'barrio') return 'Estimación por los boletos de ómnibus, contra su propia hora más llena. Entre semana cuenta también a los que salen de trabajar.';
   if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
 }
@@ -139,9 +141,9 @@ export function paraMapa(lugares, fecha, capas, datos) {
     if (!capas[l.tipo]) continue;
     const e = estadoLugar(l, fecha);
     if (!seMuestra(l, e)) continue;
-    const lejos = l.tipo === 'evento' || l.tipo === 'especial' || l.tipo === 'shopping' || l.famosa ? 1 : 0; // se ven de lejos
+    const lejos = l.tipo === 'evento' || l.tipo === 'especial' || l.tipo === 'shopping' || l.tipo === 'barrio' || l.famosa ? 1 : 0; // se ven de lejos
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: l.lugar },
-      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, nivel: 'g' + genteLugar(l, fecha, datos).nivel, lejos, prio: { evento: -1, especial: 0, shopping: 1, parque: 2, feria: 3, interes: 4 }[l.tipo] } });
+      properties: { id: l.id, tipo: l.tipo, nombre: l.nombre, cerrado: e.estado === 'cerrado' ? 1 : 0, nivel: 'g' + genteLugar(l, fecha, datos).nivel, lejos, prio: { evento: -1, especial: 0, shopping: 1, barrio: 1.5, parque: 2, feria: 3, interes: 4 }[l.tipo] } });
   }
   return out;
 }
@@ -187,7 +189,7 @@ export async function traerExtras() {
 // ---- qué capas quiere ver cada uno ----
 const CLAVE = 'playas.capas';
 export function leerCapas() {
-  const c = { feria: true, especial: true, evento: true, shopping: true, parque: true, interes: true };
+  const c = { feria: true, especial: true, evento: true, shopping: true, barrio: true, parque: true, interes: true };
   try { const g = JSON.parse(localStorage.getItem(CLAVE) || '{}'); for (const k of Object.keys(c)) if (typeof g[k] === 'boolean') c[k] = g[k]; } catch { /* sin almacenamiento */ }
   return c;
 }

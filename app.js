@@ -524,11 +524,12 @@ function cuerpoCartel(l) {
     marcar && S.marcando ? bloqueReporte(l, { otroDia: false, miReporte: miReporte(l.id), alReportar, alCodigo }) : null,
     l.detalle && !S.marcando ? h('p', null, l.detalle) : null,
     l.tipo === 'evento' ? h('p', { clase: 'cartel-h' }, 'Puede juntar mucha gente y autos en la zona.') : null,
-    l.cuando || l.tipo !== 'parque' ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
+    (l.cuando || l.tipo !== 'parque') && !(l.tipo === 'barrio' && g.nivel) ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
     g.nivel && !g.reporte ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
     marcar && !S.marcando ? botonMarcar(l) : null,
     marcar && S.marcando ? null : h('p', { clase: 'cartel-p' },
       h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
+      l.camara ? h('a', { href: l.camara, target: '_blank', rel: 'noopener noreferrer' }, 'Cámara (cuenta Antel)') : null,
       l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
         : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia' : 'OpenStreetMap'}`)));
 }
@@ -552,7 +553,7 @@ function abrirLugar(id, { volar = false } = {}) {
 function pintarPanelCapas() {
   const foco = R['panel-capas'].contains(document.activeElement) ? document.activeElement.dataset.capa : null;
   const cuantas = {};
-  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, evento: true, shopping: true, parque: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
+  for (const f of paraMapa(S.lugares, S.fecha, { feria: true, especial: true, evento: true, shopping: true, barrio: true, parque: true, interes: true })) cuantas[f.properties.tipo] = (cuantas[f.properties.tipo] || 0) + 1;
   const dia = S.otroDia ? diaEnCriollo(S.fecha) : 'hoy';
   const feriado = S.lugares.some((l) => l.tipo === 'feria' && diaDe(l, S.dia).dudoso);
   const vienen = especialesQueVienen(S.lugares, S.hoy);
