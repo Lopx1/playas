@@ -12,12 +12,13 @@ import { Lista } from './lista.js';
 import { cuerpoFicha, bloqueReporte, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
 import { Curva } from './curva.js';
+import { ideasDelDia, textoHoras } from './ideas.js';
 import { camarasCartel, listaCamaras } from './camaras.js';
 import { TIPOS, traerLugares, traerExtras, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
 const R = {};
-for (const id of ['curva', 'mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'capas', 'panel-capas', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
+for (const id of ['ideas', 'curva', 'mapa', 'mapa-falla', 'mapa-falla-texto', 'encuadrar', 'capas', 'panel-capas', 'elegir', 'elegir-cancelar', 'hoja', 'cabeza', 'asa', 'aviso', 'cab-lista', 'frase', 'subfrase', 'cab-ficha', 'ficha-volver', 'ficha-nombre', 'ficha-resumen', 'dias', 'aviso-dia', 'hora', 'hora-texto', 'hora-fase', 'hora-ahora', 'clima-fila', 'scroll', 'relleno', 'panel-lista', 'contador', 'ubic', 'ubic-texto', 'ubic-mapa', 'nota-hora', 'falla', 'reintentar', 'vacio', 'sacar-filtros', 'esqueleto', 'playas', 'pie', 'panel-ficha', 'anuncio']) R[id] = $(id);
 
 const S = {
   ahora: true,          // se mira el momento actual (el control en su primer punto, hoy)
@@ -170,6 +171,7 @@ function aplicarHora() {
   pintarGente();
   pintarLugares();
   pintarFrase();
+  pintarIdeas();
   pintarClima();
   pintarLista();
   if (S.sel) pintarFicha();
@@ -347,6 +349,37 @@ function pintarFrase() {
   const sub = partes.join(' · ');
   R.frase.textContent = principal;
   R.subfrase.textContent = sub;
+}
+
+// ---------- a dónde conviene ir ----------
+let claveIdeas = '';
+/** "Hoy es buen día para…", del día elegido. Desde las 18 lo de hoy ya no sirve para planear: se muestra mañana. */
+function pintarIdeas() {
+  const est = datos.estado;
+  if (!est || !S.lugares.length) { R.ideas.hidden = true; claveIdeas = ''; return; }
+  const horaYa = Math.floor(minutoDelDia(Date.now()) / 60), ofrecidos = diasOfrecidos();
+  const dia = S.dia === S.hoy && horaYa >= 18 && ofrecidos[1] ? ofrecidos[1] : S.dia, hoy = dia === S.hoy;
+  const clave = [dia, hoy ? horaYa : '', est.generado, S.lugares.length].join('|');
+  if (clave === claveIdeas) return;
+  claveIdeas = clave;
+  const x = ideasDelDia({ playas: est.playas, lugares: S.lugares, datos: datosLugares(), zonas: est.clima_zonas, clave: dia, desde: hoy ? horaYa : 9, hoy });
+  R.ideas.hidden = !x.buenos.length && !x.evitar.length;
+  const cuando = diaEnCriollo(fechaDeClave(dia, 720)), Cuando = cuando[0].toUpperCase() + cuando.slice(1);
+  const fila = (i, detalle, malo) => {
+    const b = h('button', { type: 'button', clase: 'idea' }, i.tipo === 'playa' ? marcaNivel('g' + i.nivel, { tam: 28 }) : marcaLugar(i.tipo, { tam: 28, nivel: malo ? 4 : i.nivel }),
+      h('span', { clase: 'idea-n' }, h('strong', null, i.nombre, i.horas ? h('span', null, ` ${textoHoras(i.horas, hoy ? horaYa : null)}`) : null), h('small', null, detalle)));
+    b.addEventListener('click', () => {
+      const ini = fechaDeClave(dia, (i.horas?.[0] ?? 15) * 60);
+      if (ini > new Date()) irAHora(ini);
+      if (i.tipo === 'playa') abrirFicha(i.id, { origen: 'lista' }); else abrirLugar(i.id, { volar: true });
+    });
+    return h('li', null, b);
+  };
+  R.ideas.replaceChildren(...[
+    x.buenos.length ? h('h2', { id: 'ideas-t', clase: 'ideas-t' }, `${Cuando} es buen día para`) : null,
+    x.buenos.length ? h('ul', null, ...x.buenos.map((i) => fila(i, i.texto))) : null,
+    x.evitar.length ? h('h2', { id: x.buenos.length ? null : 'ideas-t', clase: 'ideas-t' }, 'Mejor otro día') : null,
+    x.evitar.length ? h('ul', null, ...x.evitar.map((i) => fila(i, i.texto, true))) : null].filter(Boolean));
 }
 
 // ---------- clima de la zona a la vista ----------
