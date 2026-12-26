@@ -8,6 +8,7 @@ import { LUZ_TEXTO } from './lista.js';
 import { banioA } from './dia.js';
 import { textoGente } from './lugares.js';
 import { escena } from './escena.js';
+import { camarasDe } from './camaras.js';
 
 const LIMITE_ENTERO = 500, LIMITE_MEDIA = 200;
 
@@ -258,6 +259,7 @@ export function cuerpoFicha(p, ctx) {
   const dest = `https://www.google.com/maps/dir/?api=1&destination=${p.centro[1]},${p.centro[0]}`;
   return h('div', { clase: 'ficha' },
     bloqueGente(p, ctx),
+    ...(ctx.otroDia ? [] : camarasDe(p.id)), // lo que se ve es de ahora
     bloqueReporte(p, ctx),
     hero(p, ctx),
     h('div', { clase: 'acciones' },

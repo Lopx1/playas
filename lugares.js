@@ -127,7 +127,7 @@ export function origenGente(l) {
   if (t === 'feria') return 'Estimación por la hora, el tamaño de la feria y la lluvia, según los boletos de ómnibus.';
   if (t === 'prueba') return 'Estimación por la hora en que la gente sale a pasear, la lluvia y las nubes.';
   if (t === 'clima') return 'Estimación por la hora, el día y el clima.';
-  if (l.tipo === 'barrio') return 'Estimación por los boletos de ómnibus, contra su propia hora más llena. Entre semana cuenta también a los que salen de trabajar.';
+  if (l.tipo === 'barrio') return 'Estimación por los boletos de ómnibus, contra su hora más llena. Entre semana cuenta también a los que salen de trabajar.';
   if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
 }

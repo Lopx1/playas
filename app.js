@@ -12,6 +12,7 @@ import { Lista } from './lista.js';
 import { cuerpoFicha, bloqueReporte, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
 import { Curva } from './curva.js';
+import { camarasCartel, listaCamaras } from './camaras.js';
 import { TIPOS, traerLugares, traerExtras, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
 
 const $ = (id) => document.getElementById(id);
@@ -511,6 +512,7 @@ function botonMarcar(l) {
   return b;
 }
 
+const camarasAbiertas = new Set(); // qué listas de cámaras dejó abiertas
 function cuerpoCartel(l) {
   const e = estadoLugar(l, S.fecha);
   const cuando = S.ahora ? '' : `${etiquetaDia(S.fecha)} ${hhmm(S.fecha)}: `;
@@ -527,9 +529,9 @@ function cuerpoCartel(l) {
     (l.cuando || l.tipo !== 'parque') && !(l.tipo === 'barrio' && g.nivel) ? h('p', { clase: 'cartel-h' }, l.cuando || 'No tenemos su horario.') : null,
     g.nivel && !g.reporte ? h('p', { clase: 'cartel-h cartel-o' }, origenGente(l)) : null,
     marcar && !S.marcando ? botonMarcar(l) : null,
+    ...(S.otroDia || S.marcando ? [] : camarasCartel(l.id, camarasAbiertas, () => mapa.acomodar())),
     marcar && S.marcando ? null : h('p', { clase: 'cartel-p' },
       h('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${l.lugar[1]},${l.lugar[0]}`, target: '_blank', rel: 'noopener noreferrer' }, 'Cómo llegar'),
-      l.camara ? h('a', { href: l.camara, target: '_blank', rel: 'noopener noreferrer' }, 'Cámara (cuenta Antel)') : null,
       l.url ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `Fuente: ${l.fuente}`)
         : h('span', null, `Fuente: ${l.tipo === 'feria' ? 'Intendencia' : 'OpenStreetMap'}`)));
 }
@@ -572,7 +574,8 @@ function pintarPanelCapas() {
       const b = h('button', { type: 'button', clase: 'viene', dataset: { capa: l.id } }, h('strong', null, l.nombre), h('small', null, l.cuando));
       b.addEventListener('click', () => irAEspecial(l, d));
       return b;
-    }));
+    }),
+    ...listaCamaras(camarasAbiertas));
   if (foco) R['panel-capas'].querySelector(`[data-capa="${foco}"]`)?.focus({ preventScroll: true });
 }
 

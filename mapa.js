@@ -284,11 +284,12 @@ export class Mapa extends EventTarget {
 
   /** Corre el mapa lo justo para que el cartel no quede debajo de la leyenda, los botones ni la hoja. */
   _mostrarCartel(c) {
-    const r = c.getElement()?.getBoundingClientRect(), caja = this.el.getBoundingClientRect(), rel = this._relleno();
-    if (!r) return;
+    const el = c.getElement(), caja = this.el.getBoundingClientRect(), rel = this._relleno();
+    if (!el) return;
     const arriba = Math.max(caja.top + 12, ...[...document.querySelectorAll('.leyenda:not([hidden])')].map((x) => x.getBoundingClientRect().bottom + 8));
     const abajo = caja.bottom - rel.bottom - 34; // deja a la vista el ícono al que apunta
-    const izq = caja.left + rel.left + 10, der = caja.right - 64; // a la derecha van los botones
+    el.querySelector('.maplibregl-popup-content').style.maxHeight = `${Math.max(180, abajo - arriba - 12)}px`; // si no entra, se desliza adentro
+    const r = el.getBoundingClientRect(), izq = caja.left + rel.left + 10, der = caja.right - 64; // a la derecha van los botones
     const dy = r.top < arriba ? r.top - arriba : r.bottom > abajo ? Math.min(r.bottom - abajo, r.top - arriba) : 0;
     const dx = r.left < izq ? r.left - izq : r.right > der ? r.right - der : 0;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) this.map.panBy([dx, dy], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260 });
