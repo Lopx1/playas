@@ -1,7 +1,7 @@
 // Aviso de las 9: "Hoy es buen día para…". Lo corre GitHub (avisos.yml) sobre la copia publicada de la página.
 // Calcula con el mismo código que la página y le manda el aviso a cada celu anotado. Si no hay nada bueno, no manda.
 //   node tarea/avisar.mjs            espera a las 9 y manda, una sola vez por día
-//   node tarea/avisar.mjs --prueba   manda ya, a todos
+//   node tarea/avisar.mjs --prueba   manda ya, a todos, lo que diría mañana a las 9
 //   node tarea/avisar.mjs --ver      solo muestra el texto
 import { readFile } from 'node:fs/promises';
 
@@ -12,7 +12,7 @@ globalThis.fetch = async (u, o) => { // lo que la página pide a su propia direc
 };
 const { traerEstado } = await import(new URL('directo/fuentes.js', RAIZ));
 const { ideasDelDia, textoHoras } = await import(new URL('ideas.js', RAIZ));
-const { claveDiaMs, minutoDelDia } = await import(new URL('util.js', RAIZ));
+const { claveDiaMs, fechaDeClave, minutoDelDia } = await import(new URL('util.js', RAIZ));
 const { CONFIG } = await import(new URL('config.js', RAIZ));
 
 const HORA = 9, URL_PAGINA = 'https://lopx1.github.io/playas/';
@@ -47,7 +47,8 @@ async function main() {
     if (faltan < -120) return console.log('Ya es tarde para el aviso de hoy');
     if (faltan > 0) { console.log(`Faltan ${faltan} minutos`); await new Promise((r) => setTimeout(r, faltan * 60000)); }
   }
-  const aviso = await armarAviso();
+  const manana = fechaDeClave(claveDiaMs(Date.now() + 86400000), HORA * 60).getTime(), aviso = await armarAviso(prueba ? manana : Date.now());
+  if (prueba && aviso) aviso.titulo = `Prueba: ${aviso.titulo}`;
   console.log(aviso ? `${aviso.titulo}\n${aviso.texto}` : 'Hoy no hay nada para recomendar');
   if (ver || !aviso) return;
   const secreto = process.env.AVISOS_SECRETO, lista = await rpc('avisos_tomar', { secreto, dia: prueba ? null : claveDiaMs(Date.now()) });
