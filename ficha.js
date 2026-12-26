@@ -93,7 +93,7 @@ function formCodigo(p, ctx, mio) {
   campo.value = mio.texto || '';
   campo.addEventListener('input', () => { mio.texto = campo.value; }); // la ficha se vuelve a armar cada tanto
   const f = h('form', { clase: 'rep-form' },
-    h('label', { for: 'rep-codigo' }, mio.equivocado ? 'Ese código no es. Fijate y probá de nuevo:' : 'Para marcar, poné el código del grupo (una sola vez):'),
+    h('label', { for: 'rep-codigo' }, mio.equivocado ? 'Esa contraseña no es. Fijate y probá de nuevo:' : 'Para marcar, poné la contraseña (una sola vez):'),
     h('div', { clase: 'rep-form-fila' }, campo, h('button', { type: 'submit', clase: 'boton' }, 'Marcar')));
   f.addEventListener('submit', (e) => { e.preventDefault(); ctx.alCodigo(p.id, campo.value); });
   return f;
