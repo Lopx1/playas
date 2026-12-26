@@ -38,6 +38,15 @@ export async function leerMarcas() {
   return (ultimas = out);
 }
 
+/** Anota este celu para el aviso de las 9. Los errores de código son como en mandarMarca. */
+export async function anotarAviso(endpoint, p256dh, auth) {
+  if (!codigo) throw Object.assign(new Error('falta el código'), { codigo: true });
+  const r = await rpc('avisar_alta', { codigo, endpoint, p256dh, auth });
+  if (r === 'codigo') { ponerCodigo(''); throw Object.assign(new Error('código equivocado'), { codigo: true, equivocado: true }); }
+  if (r !== 'ok') throw new Error(r);
+}
+export const borrarAviso = (endpoint) => rpc('avisar_baja', { endpoint });
+
 /** Guarda la marca. Si el código no es el del grupo lo olvida y lanza un error con `codigo: true`. */
 export async function mandarMarca(playa, nivel, quien, { indice = null, demanda = null } = {}) {
   if (!codigo) throw Object.assign(new Error('falta el código'), { codigo: true });

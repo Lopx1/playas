@@ -1,1 +1,1 @@
-export const CONFIG = {"directo": true, "nube": {"url": "https://brsuvibwdofyelsonjmy.supabase.co", "clave": "sb_publishable_Evda8EhUpiwE6oNRgyludg_PUwf6tI1"}};
+export const CONFIG = {"directo": true, "nube": {"url": "https://brsuvibwdofyelsonjmy.supabase.co", "clave": "sb_publishable_Evda8EhUpiwE6oNRgyludg_PUwf6tI1"}, "avisos": "BK4wJwVBhE2nkRE02I2d3fuOn6KWAzsTWBBiJmehlYDPJvXJIk1_A2Wf5chn9_Xq6jJ1uUoFukX3aRvegMyvKuE"};

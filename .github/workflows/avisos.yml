@@ -1,0 +1,29 @@
+name: Avisos
+on:
+  schedule: # 8:17 y 8:47 de Uruguay. GitHub se atrasa: la tarea espera a las 9, y si corren las dos sale un solo aviso
+    - cron: "17 11 * * *"
+    - cron: "47 11 * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: Mandar ya, a todos
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: avisos
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --prefix tarea --no-save --no-package-lock --ignore-scripts web-push@3.6.7
+      - run: node tarea/avisar.mjs ${{ inputs.prueba && '--prueba' || '' }}
+        env:
+          AVISOS_SECRETO: ${{ secrets.AVISOS_SECRETO }}
+          VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          VAPID_PUBLICA: ${{ vars.VAPID_PUBLICA }}

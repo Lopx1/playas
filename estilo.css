@@ -224,7 +224,7 @@ input.cielo:disabled { opacity: .5; cursor: default; }
 /* ---------- contenido que scrollea ---------- */
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scroll-padding-bottom: 24px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--papel-3) transparent; }
 .relleno { padding: 0 env(safe-area-inset-right) calc(var(--oculto, 0px) + env(safe-area-inset-bottom) + 28px) env(safe-area-inset-left); }
-.ideas { padding: 14px 16px 10px; border-bottom: 1px solid var(--linea); } .ideas ul { margin: 0 0 4px; padding: 0; list-style: none; }
+.ideas { padding: 14px 16px 4px; } .avisos { display: grid; gap: 6px; padding: 4px 16px 14px; border-bottom: 1px solid var(--linea); } .avisos .boton { justify-self: start; padding: 0 16px; } .avisos-n { font-size: .85rem; line-height: 1.4; color: var(--tinta-2); } .ideas ul { margin: 0 0 4px; padding: 0; list-style: none; }
 .ideas-t { font-size: 1.02rem; font-weight: 660; letter-spacing: -.01em; }
 .idea { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 0; border: 0; background: none; text-align: left; }
 .idea-n { flex: 1; min-width: 0; display: grid; line-height: 1.3; } .idea-n strong { font-weight: 600; } .idea-n strong span { font-weight: 450; } .idea-n small { font-size: .85rem; color: var(--tinta-2); }
@@ -419,7 +419,7 @@ input.cielo:disabled { opacity: .5; cursor: default; }
 }
 @media (min-width: 900px) {
   .cabeza { padding: 24px 20px 12px; }
-  .ideas, .controles, .fila-btn, .fila-grupo, .pie, .falla, .vacio { padding-left: 20px; padding-right: 20px; } .fila-btn::after { left: 58px; } .nota-hora { margin-left: 20px; margin-right: 20px; }
+  .ideas, .avisos, .controles, .fila-btn, .fila-grupo, .pie, .falla, .vacio { padding-left: 20px; padding-right: 20px; } .fila-btn::after { left: 58px; } .nota-hora { margin-left: 20px; margin-right: 20px; }
   .panel-ficha { padding: 0 20px 8px; } .escena { width: calc(100% + 40px); margin: 0 -20px 8px; } .tira { margin: 0 -20px; padding: 0 16px 4px; }
 }
 @media (orientation: landscape) and (max-height: 540px) {

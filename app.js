@@ -12,6 +12,7 @@ import { Lista } from './lista.js';
 import { cuerpoFicha, bloqueReporte, resumenFicha, iconoClima, flechaViento, textoViento } from './ficha.js';
 import { banioA, avisoConfianza } from './dia.js';
 import { Curva } from './curva.js';
+import { iniciarAvisos } from './avisos.js';
 import { ideasDelDia, textoHoras } from './ideas.js';
 import { camarasCartel, listaCamaras } from './camaras.js';
 import { TIPOS, traerLugares, traerExtras, paraMapa, cercaDe, estadoLugar, especialesQueVienen, diaDe, genteLugar, origenGente, textoGente, leerCapas, guardarCapas } from './lugares.js';
@@ -886,6 +887,7 @@ addEventListener('online', () => pintarAvisos());
 
 // ---------- arranque ----------
 R['cab-ficha'].hidden = true;
+iniciarAvisos($('avisos'));
 const hashInicial = decodeURIComponent(location.hash.slice(1));
 if (hashInicial) S.hashPendiente = hashInicial;
 mapa.relleno = relleno();
