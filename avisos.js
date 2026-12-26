@@ -28,7 +28,7 @@ async function activar() {
   } catch (e) {
     if (sub) sub.unsubscribe().catch(() => {}); // sin quedar anotado no sirve de nada
     if (e.codigo) { E.pideCodigo = true; E.error = e.equivocado ? 'Ese código no es. Fijate y probá de nuevo.' : ''; }
-    else E.error = e.message === 'permiso' ? 'El navegador tiene bloqueados los avisos de esta página. Se habilitan en los permisos del sitio.' : 'No se pudo activar. Probá de nuevo en un rato.';
+    else E.error = e.message === 'permiso' ? (Notification.permission === 'denied' ? 'El navegador tiene bloqueados los avisos de esta página. Se habilitan en los permisos del sitio.' : 'Faltó aceptar el permiso. Tocá de nuevo y elegí "Permitir".') : 'No se pudo activar. Probá de nuevo en un rato.';
   }
   E.enviando = false; pintar(E.pideCodigo);
 }
