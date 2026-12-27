@@ -78,6 +78,22 @@ export function factorMes(l, clave) {
   return mes >= 3 && mes <= 11 && diaSemana(clave) % 6 === 0 ? l.gente?.finde_mar_nov ?? 1 : 1;
 }
 
+const FERIA_NOCTURNA = (md) => md >= '11-25' || md <= '01-05';
+/** 'invierno' (mayo a agosto), 'medio' (marzo, abril y de setiembre a noviembre) o null en verano, que es la curva de siempre. */
+export function estacionDe(clave) {
+  const mes = Number(clave.slice(5, 7));
+  return mes === 12 || mes < 3 ? null : mes >= 5 && mes <= 8 ? 'invierno' : 'medio';
+}
+/** Parte de la hora más llena para ese día y hora, con la fecha y la estación ya puestas; null si no hay medida. */
+function deLaCurva(l, clave, hora, dia) {
+  const g = l.gente, md = clave.slice(5), k = md === '01-06' || dia === 0 ? 2 : dia === 6 ? 1 : 0; // Reyes se mueve como un domingo
+  const noche = FERIA_NOCTURNA(md) ? g.noche_feria?.[k ? 1 : 0][hora] : null;
+  if (noche != null) return noche; // ya está medida en esas fechas
+  if (l.tipo === 'parque' && k === 0 && estacionDe(clave)) return null; // de marzo a noviembre los boletos cuentan a los que estudian o trabajan al lado
+  const v = (g.estaciones?.[estacionDe(clave)]?.[k] ?? g.curva[k])?.[hora];
+  return v == null ? null : v * multiplicador(l, clave).por * factorMes(l, clave);
+}
+
 /** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
 export function climaDe(l, fecha, zonas) {
   const lon = l.lugar[0], z = zonas?.[lon < -56.27 ? 'oeste' : lon < -56.03 ? 'rambla' : lon < -55.88 ? 'ciudad_costa' : 'costa_oro'];
@@ -122,20 +138,19 @@ function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {})
   if (g.tipo === 'feria') i = curvaFerias ? curvaFerias[hora] * g.tamano * factorClima(clima, 'feria', climaDe(l, fecha, zonas), clave, hora) : null;
   else if (g.tipo === 'prueba') {
     const h = climaDe(l, fecha, zonas);
-    i = curvaPaseos ? curvaPaseos[hora] * factorClima(clima, 'parque', h, clave, hora) : null;
+    i = curvaPaseos ? curvaPaseos[hora] * (clima?.parques?.[estacionDe(clave)]?.[hora] ?? 1) * factorClima(clima, 'parque', h, clave, hora) : null;
   } else if (g.tipo === 'clima') {
     const h = climaDe(l, fecha, zonas);
     i = h ? demanda(h) : null;
   } else {
-    const curva = g.curva[md === '01-06' || dia === 0 ? 2 : dia === 6 ? 1 : 0]; // Reyes se mueve como un domingo
-    if (curva && curva[hora] != null) { // en los barrios solo hay cuenta de 9 a 22
-      i = curva[hora];
-      i *= multiplicador(l, clave).por * factorMes(l, clave);
+    i = deLaCurva(l, clave, hora, dia);
+    if (i != null) { // en los barrios solo hay cuenta de 9 a 22
       // entre semana el clima casi no cambia los shoppings, y los barrios ningún día: no mejoró la cuenta
       const m = l.tipo === 'barrio' ? null : l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
       if (m) i *= factorClima(clima, m, climaDe(l, fecha, zonas), clave, hora);
     }
   }
+  if (g.iemanja && md === '02-02' && hora >= g.iemanja) i = Math.max(i ?? 0, 1); // 2 de febrero: más que su mejor hora en los seis años medidos
   if (!Number.isFinite(i)) return nada;
   return { nivel: NIVELES.find(([tope]) => i <= tope)?.[1] ?? 4, indice: Math.min(1, i) };
 }

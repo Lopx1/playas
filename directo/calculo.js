@@ -207,6 +207,14 @@ export function factorDia(f) {
   return HABIL;
 }
 
+/** Cuanta gente queda con la lluvia (ver gente.py). */
+function factorLluvia(h) {
+  const mm = h.lluvia_mm || 0, prob = h.lluvia_prob;
+  const llueve = mm >= .3 ? 1 : prob != null ? prob / 100 : mm >= .1 ? 1 : 0;
+  const llovido = Math.max(.5, Math.exp(-.4 * Math.sqrt(Math.max(mm, h.lluvia_dia_mm || 0))));
+  return llovido * (1 - .5 * llueve);
+}
+
 /** 0.03 a 1, o null si falta la temperatura. */
 export function factorClima(h) {
   const t = h.temp;
@@ -215,10 +223,7 @@ export function factorClima(h) {
   const sol = 1 - .4 * (h.nubes || 0) / 100;
   const v = h.viento || 0;
   const viento = v <= 30 ? 1 : Math.max(.5, 1 - (v - 30) * .025);
-  const mm = h.lluvia_mm || 0, prob = h.lluvia_prob;
-  const llueve = mm >= .3 ? 1 : prob != null ? prob / 100 : mm >= .1 ? 1 : 0;
-  const llovido = Math.max(.5, Math.exp(-.4 * Math.sqrt(Math.max(mm, h.lluvia_dia_mm || 0))));
-  return Math.max(.03, calor * sol * viento * llovido * (1 - .5 * llueve));
+  return Math.max(.03, calor * sol * viento * factorLluvia(h));
 }
 
 /** Cuanta gente va a la playa en esa hora (objeto de clima con `t`), de 0 a 1,11; null si falta la temperatura. */
@@ -231,6 +236,13 @@ export function demanda(hora, arenaConLuz = false) {
   return curva * c * factorDia(dl) * obtener(MES, ymd(dl).m, .25);
 }
 
+/** El 2 de febrero a la noche, la gente de Iemanja (ver gente.py). 0 si no corresponde. */
+function iemanja(afluencia, h) {
+  const ms = aDt(h.t), { m, d } = ymd(diaLocal(ms));
+  if (m !== 2 || d !== 2 || h.temp == null) return 0;
+  return (afluencia.iemanja?.[horaLocal(ms)] ?? 0) * factorLluvia(h);
+}
+
 const nivel = (indice) => { for (const [tope, n] of NIVELES) if (indice <= tope) return n; return 4; };
 
 /** Cuanto corregir lo que atrae una playa segun sus reportes. 1 = la estimacion venia bien. */
@@ -238,6 +250,8 @@ export function ajuste(reportes) {
   const porDia = new Map();
   for (const r of reportes || []) {
     if (!py(r.indice) || (r.demanda || 0) < DEMANDA_MINIMA) continue;
+    const f = ymd(diaLocal(_dt(r.hora)));
+    if (f.m === 2 && f.d === 2) continue; // Iemanja no dice cuanto atrae la playa un dia comun
     const [lo, hi] = RANGO[r.nivel], i = r.indice, dia = r.hora.slice(0, 10);
     if (!porDia.has(dia)) porDia.set(dia, []);
     porDia.get(dia).push(Math.min(hi, i) > 0 ? Math.log(Math.max(lo, Math.min(hi, i)) / i) : Math.log(1));
@@ -270,7 +284,7 @@ export function estimar(afluencia, horas, arenaConLuz = false, correccion = 1.0)
   for (const h of horas) {
     const d = demanda(h, arenaConLuz);
     if (d !== null) {
-      const i = redondear(Math.min(1.0, d * afluencia.relativa * correccion), 3);
+      const i = redondear(Math.min(1.0, Math.max(d * afluencia.relativa * correccion, iemanja(afluencia, h))), 3);
       out.push({ t: h.t, indice: i, nivel: nivel(i) });
     }
   }
