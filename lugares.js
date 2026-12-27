@@ -1,7 +1,7 @@
 // Ferias, shoppings y lugares. Todo sale de geo/lugares.json (herramientas/armar_lugares.py): acá solo se calcula
 // qué hay el día elegido, si está abierto a esa hora y cuánta gente se estima. No tocan la estimación de las playas.
 // La gente sale de los boletos de ómnibus (herramientas/medir_lugares.py) y va comparada con la hora más llena de ese
-// mismo lugar. Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
+// mismo lugar (en los shoppings, la de diciembre antes de Navidad). Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
 import { claveDiaMs, minutoDelDia, metros, numeroDeClave, indiceHoras, cercana } from './util.js';
 import { demanda, reporteVigente } from './directo/calculo.js';
 
@@ -53,7 +53,7 @@ export function estadoLugar(l, fecha) {
 
 // ---- cuánta gente ----
 const NIVELES = [[0.25, 1], [0.5, 2], [0.75, 3]]; // parte de la hora más llena; más que eso, 4
-// Alrededor de Navidad y Reyes. Mismo orden que TRAMOS de medir_lugares.py; cada lugar trae su multiplicador por tramo.
+// Alrededor de Navidad y Reyes. Mismo orden que TRAMOS de medir_lugares.py; cada lugar trae sus multiplicadores por tramo: [hábil, finde].
 const FIESTAS = [['12-01', '12-09', 'ya empezaron las compras de Navidad'], ['12-10', '12-19', 'compras de Navidad'], ['12-20', '12-23', 'últimos días antes de Navidad'], ['12-26', '12-26', 'día después de Navidad'],
   ['12-27', '12-30', 'entre Navidad y Año Nuevo'], ['01-02', '01-03', 'días antes de Reyes'], ['01-04', '01-05', 'días antes de Reyes'], ['01-07', '01-09', 'después de Reyes']];
 
@@ -62,7 +62,7 @@ const REGALOS = [['05', 2, 'semana del Día de la Madre'], ['07', 2, 'semana del
 /** Cuánta más gente por la fecha: { por: 1 = día común, motivo }. De las tres de regalos, los seis días antes; el siguiente ya es normal. */
 export function multiplicador(l, clave) {
   const g = l.gente || {}, md = clave.slice(5), f = g.fiestas ? FIESTAS.findIndex(([a, b]) => md >= a && md <= b) : -1;
-  if (f >= 0) return { por: g.fiestas[f], motivo: FIESTAS[f][2] };
+  if (f >= 0) return { por: g.fiestas[diaSemana(clave) % 6 ? 0 : 1][f], motivo: FIESTAS[f][2] };
   const regalo = g.regalo, d = Number(clave.slice(8)), k = REGALOS.findIndex(([m]) => m === clave.slice(5, 7));
   if (!regalo || k < 0) return { por: 1, motivo: '' };
   const primero = ((((d - diaSemana(clave) - 1) % 7) + 7) % 7) + 1, faltan = primero + 7 * (REGALOS[k][1] - 1) - d;
@@ -91,7 +91,7 @@ export function factorClima(clima, tipo, h, clave, hora) {
 
 /**
  * Gente en un lugar: { nivel 0 a 4, indice, reporte }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de
- * ese mismo lugar y tipo de día en un verano común, así que no sirve para comparar un lugar con otro.
+ * ese mismo lugar y tipo de día en un verano común (en los shoppings, de diciembre antes de Navidad), así que no sirve para comparar un lugar con otro.
  * Lo que marcó alguien hace menos de 90 minutos le gana a la estimación (solo mirando "ahora").
  * `pocoPrecisa`: la cuenta no está medida en ese lugar. En los parques en prueba se saca cuando las marcas la confirman.
  */
@@ -141,6 +141,7 @@ export function origenGente(l) {
   if (t === 'prueba') return 'Estimación por la hora en que la gente sale a pasear, la lluvia y las nubes.';
   if (t === 'clima') return 'Estimación por la hora, el día y el clima.';
   if (l.tipo === 'barrio') return 'Estimación por los boletos de ómnibus, contra su hora más llena. Entre semana cuenta también a los que salen de trabajar.';
+  if (l.tipo === 'shopping' && t) return 'Estimación por los boletos de ómnibus y el clima, comparada con su hora más llena de diciembre.';
   if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
 }
