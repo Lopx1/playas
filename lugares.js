@@ -69,6 +69,15 @@ export function multiplicador(l, clave) {
   return faltan >= 1 && faltan <= 6 ? { por: regalo[k], motivo: REGALOS[k][2] } : { por: 1, motivo: '' };
 }
 
+/**
+ * La curva está medida en enero y febrero, cuando los shoppings tienen menos gente. De marzo a noviembre, los fines de
+ * semana van más llenos (herramientas/medir_meses.py). Entre semana no se corrige: los boletos y Google no coinciden.
+ */
+export function factorMes(l, clave) {
+  const mes = Number(clave.slice(5, 7));
+  return mes >= 3 && mes <= 11 && diaSemana(clave) % 6 === 0 ? l.gente?.finde_mar_nov ?? 1 : 1;
+}
+
 /** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
 export function climaDe(l, fecha, zonas) {
   const lon = l.lugar[0], z = zonas?.[lon < -56.27 ? 'oeste' : lon < -56.03 ? 'rambla' : lon < -55.88 ? 'ciudad_costa' : 'costa_oro'];
@@ -121,7 +130,7 @@ function estimarLugar(l, fecha, { zonas, curvaFerias, curvaPaseos, clima } = {})
     const curva = g.curva[md === '01-06' || dia === 0 ? 2 : dia === 6 ? 1 : 0]; // Reyes se mueve como un domingo
     if (curva && curva[hora] != null) { // en los barrios solo hay cuenta de 9 a 22
       i = curva[hora];
-      i *= multiplicador(l, clave).por;
+      i *= multiplicador(l, clave).por * factorMes(l, clave);
       // entre semana el clima casi no cambia los shoppings, y los barrios ningún día: no mejoró la cuenta
       const m = l.tipo === 'barrio' ? null : l.tipo === 'parque' ? 'parque' : l.tipo === 'especial' ? 'nocturna' : dia === 0 || dia === 6 ? 'shopping' : null;
       if (m) i *= factorClima(clima, m, climaDe(l, fecha, zonas), clave, hora);
