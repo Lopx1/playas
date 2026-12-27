@@ -1,8 +1,13 @@
 name: Avisos
 on:
-  schedule: # 8:17 y 8:47 de Uruguay. GitHub se atrasa: la tarea espera a las 9, y si corren las dos sale un solo aviso
+  # GitHub atrasa las tareas programadas: el 2026-12-27 arrancaron seis horas tarde. Por eso hay varias, desde la noche
+  # (0:17, 2:17, 4:17, 6:17 y 8:17 de Uruguay), y la que llega antes espera a las 9. Sale un solo aviso por día (avisos_tomar)
+  schedule:
+    - cron: "17 3 * * *"
+    - cron: "17 5 * * *"
+    - cron: "17 7 * * *"
+    - cron: "17 9 * * *"
     - cron: "17 11 * * *"
-    - cron: "47 11 * * *"
   workflow_dispatch:
     inputs:
       prueba:
@@ -15,14 +20,26 @@ concurrency: avisos
 jobs:
   avisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 350
     steps:
+      - name: Esperar a las 8:50
+        id: espera
+        if: ${{ !inputs.prueba }}
+        # Espera antes de bajar la página, para usar la de la mañana. Si falta demasiado (GitHub corta a las 6 horas), le deja el lugar a la próxima
+        run: |
+          faltan=$(( $(date -u -d '11:50' +%s) - $(date -u +%s) ))
+          if [ "$faltan" -gt 19200 ]; then echo "Muy temprano: sigue la próxima"; echo "seguir=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$faltan" -gt 0 ]; then echo "Espera $((faltan / 60)) minutos"; sleep "$faltan"; fi
       - uses: actions/checkout@v4
+        if: steps.espera.outputs.seguir != 'no'
       - uses: actions/setup-node@v4
+        if: steps.espera.outputs.seguir != 'no'
         with:
           node-version: "22"
       - run: npm install --prefix tarea --no-save --no-package-lock --ignore-scripts web-push@3.6.7
+        if: steps.espera.outputs.seguir != 'no'
       - run: node tarea/avisar.mjs ${{ inputs.prueba && '--prueba' || '' }}
+        if: steps.espera.outputs.seguir != 'no'
         env:
           AVISOS_SECRETO: ${{ secrets.AVISOS_SECRETO }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
