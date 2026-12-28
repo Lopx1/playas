@@ -88,6 +88,12 @@ export function parteDelMes(l, clave) {
   return v[d <= 10 ? 0 : d <= 20 ? 1 : 2];
 }
 
+/** La curva junta enero y febrero, y en enero la ciudad se vacía más (herramientas/medir_enero.py). Tampoco va en las fechas especiales. */
+export function eneroFebrero(l, clave) {
+  const v = l.gente?.enero_febrero?.[diaSemana(clave) % 6 ? 0 : 1], mes = Number(clave.slice(5, 7));
+  return !v || mes > 2 || multiplicador(l, clave).motivo ? 1 : v[mes - 1];
+}
+
 const FERIA_NOCTURNA = (md) => md >= '11-25' || md <= '01-05';
 /** 'invierno' (mayo a agosto), 'medio' (marzo, abril y de setiembre a noviembre) o null en verano, que es la curva de siempre. */
 export function estacionDe(clave) {
@@ -101,7 +107,7 @@ function deLaCurva(l, clave, hora, dia) {
   if (noche != null) return noche; // ya está medida en esas fechas
   if (l.tipo === 'parque' && k === 0 && estacionDe(clave)) return null; // de marzo a noviembre los boletos cuentan a los que estudian o trabajan al lado
   const v = (g.estaciones?.[estacionDe(clave)]?.[k] ?? g.curva[k])?.[hora];
-  return v == null ? null : v * multiplicador(l, clave).por * factorMes(l, clave) * parteDelMes(l, clave);
+  return v == null ? null : v * multiplicador(l, clave).por * factorMes(l, clave) * parteDelMes(l, clave) * eneroFebrero(l, clave);
 }
 
 /** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
