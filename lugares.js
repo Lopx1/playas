@@ -78,6 +78,16 @@ export function factorMes(l, clave) {
   return mes >= 3 && mes <= 11 && diaSemana(clave) % 6 === 0 ? l.gente?.finde_mar_nov ?? 1 : 1;
 }
 
+/**
+ * Al principio del mes, con el sueldo cobrado, se compra más que al final (herramientas/medir_dia_mes.py). En diciembre y en
+ * las fechas de `multiplicador` no se aplica: esos números ya se midieron en esos mismos días.
+ */
+export function parteDelMes(l, clave) {
+  const v = l.gente?.dia_mes?.[diaSemana(clave) % 6 ? 0 : 1], d = Number(clave.slice(8));
+  if (!v || clave.slice(5, 7) === '12' || multiplicador(l, clave).motivo) return 1;
+  return v[d <= 10 ? 0 : d <= 20 ? 1 : 2];
+}
+
 const FERIA_NOCTURNA = (md) => md >= '11-25' || md <= '01-05';
 /** 'invierno' (mayo a agosto), 'medio' (marzo, abril y de setiembre a noviembre) o null en verano, que es la curva de siempre. */
 export function estacionDe(clave) {
@@ -91,7 +101,7 @@ function deLaCurva(l, clave, hora, dia) {
   if (noche != null) return noche; // ya está medida en esas fechas
   if (l.tipo === 'parque' && k === 0 && estacionDe(clave)) return null; // de marzo a noviembre los boletos cuentan a los que estudian o trabajan al lado
   const v = (g.estaciones?.[estacionDe(clave)]?.[k] ?? g.curva[k])?.[hora];
-  return v == null ? null : v * multiplicador(l, clave).por * factorMes(l, clave);
+  return v == null ? null : v * multiplicador(l, clave).por * factorMes(l, clave) * parteDelMes(l, clave);
 }
 
 /** El clima de la hora más cercana, de la zona de costa que le toca al lugar. */
