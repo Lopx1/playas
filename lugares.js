@@ -1,7 +1,7 @@
 // Ferias, shoppings y lugares. Todo sale de geo/lugares.json (herramientas/armar_lugares.py): acá solo se calcula
 // qué hay el día elegido, si está abierto a esa hora y cuánta gente se estima. No tocan la estimación de las playas.
 // La gente sale de los boletos de ómnibus (herramientas/medir_lugares.py) y va comparada con la hora más llena de ese
-// mismo lugar (en los shoppings, la de diciembre antes de Navidad). Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
+// mismo lugar (en los shoppings y el Barrio de los Judíos, la de diciembre antes de Navidad). Donde los boletos no alcanzan para medir, el nivel es 0: sin dato.
 import { claveDiaMs, minutoDelDia, metros, numeroDeClave, indiceHoras, cercana } from './util.js';
 import { demanda, reporteVigente } from './directo/calculo.js';
 
@@ -126,7 +126,7 @@ export function factorClima(clima, tipo, h, clave, hora) {
 
 /**
  * Gente en un lugar: { nivel 0 a 4, indice, reporte }. 0 = sin dato, o cerrado. 1 en el índice es la hora más llena de
- * ese mismo lugar y tipo de día en un verano común (en los shoppings, de diciembre antes de Navidad), así que no sirve para comparar un lugar con otro.
+ * ese mismo lugar y tipo de día en un verano común (en los shoppings y el Barrio de los Judíos, de diciembre antes de Navidad), así que no sirve para comparar un lugar con otro.
  * Lo que marcó alguien hace menos de 90 minutos le gana a la estimación (solo mirando "ahora").
  * `pocoPrecisa`: la cuenta no está medida en ese lugar. En los parques en prueba se saca cuando las marcas la confirman.
  */
@@ -174,7 +174,7 @@ export function origenGente(l) {
   if (t === 'feria') return 'Estimación por la hora, el tamaño de la feria y la lluvia, según los boletos de ómnibus.';
   if (t === 'prueba') return 'Estimación por la hora en que la gente sale a pasear, la lluvia y las nubes.';
   if (t === 'clima') return 'Estimación por la hora, el día y el clima.';
-  if (l.tipo === 'barrio') return 'Estimación por los boletos de ómnibus, contra su hora más llena. Entre semana cuenta también a los que salen de trabajar.';
+  if (l.tipo === 'barrio') return `Estimación por los boletos de ómnibus, contra su hora más llena${l.gente.vara_dic ? ' de diciembre' : ''}. Entre semana cuenta también a los que salen de trabajar.`;
   if (l.tipo === 'shopping' && t) return 'Estimación por los boletos de ómnibus y el clima, comparada con su hora más llena de diciembre.';
   if (t) return `Estimación por los boletos de ómnibus y el clima, comparada con ${l.tipo === 'especial' ? 'su' : 'su propia'} hora más llena.`;
   return '';
